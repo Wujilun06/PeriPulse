@@ -56,5 +56,6 @@ jobs:
           name: PeriRing-win-x64
           path: |
             release/PeriRing-v*-win-x64.zip
+            release/PeriRing-v*-manifest.json
             release/PeriRing-v*-SHA256.txt
           retention-days: 14

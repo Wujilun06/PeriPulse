@@ -36,6 +36,29 @@ internal static class CacheMaintenanceTests
         string update = Path.Combine(root, "PeriRing-update-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(Path.Combine(update, "stage")); File.WriteAllText(Path.Combine(update, "stage", "fixture"), "test");
         Check(CacheMaintenance.DeleteOwned(update, root, true) && !Directory.Exists(update), "Verified owned update directory is reclaimed recursively");
+
+        string install = Path.Combine(root, "install");
+        Directory.CreateDirectory(Path.Combine(install, "Assets"));
+        Directory.CreateDirectory(Path.Combine(install, "docs", "images"));
+        File.WriteAllText(Path.Combine(install, "DirectML.dll"), "old");
+        File.WriteAllText(Path.Combine(install, "onnxruntime.dll"), "still-referenced");
+        File.WriteAllText(Path.Combine(install, "Assets", "periring.png"), "old");
+        File.WriteAllText(Path.Combine(install, "docs", "images", "devices.png"), "old");
+        File.WriteAllText(Path.Combine(install, "user-note.txt"), "keep");
+        File.WriteAllText(Path.Combine(install, "BatteryDisplay.deps.json"), """{"runtime":{"onnxruntime.dll":{}}}""");
+        CacheMaintenance.PruneObsoleteInstallFiles(install);
+        Check(!File.Exists(Path.Combine(install, "DirectML.dll"))
+            && !File.Exists(Path.Combine(install, "Assets", "periring.png"))
+            && !Directory.Exists(Path.Combine(install, "docs"))
+            && File.Exists(Path.Combine(install, "onnxruntime.dll"))
+            && File.Exists(Path.Combine(install, "user-note.txt")),
+            "Obsolete install cleanup reclaims unreferenced legacy files while preserving referenced and user files");
+        string repo = Path.Combine(root, "repo");
+        Directory.CreateDirectory(Path.Combine(repo, ".git"));
+        Directory.CreateDirectory(Path.Combine(repo, "Assets"));
+        File.WriteAllText(Path.Combine(repo, "Assets", "periring.png"), "source");
+        CacheMaintenance.PruneObsoleteInstallFiles(repo);
+        Check(File.Exists(Path.Combine(repo, "Assets", "periring.png")), "Obsolete install cleanup never touches a git checkout");
         }
         finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
         bool enabled = DebugService.Enabled;

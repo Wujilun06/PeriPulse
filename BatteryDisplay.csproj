@@ -28,7 +28,9 @@
     <RootNamespace>BatteryDisplay</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="Microsoft.WindowsAppSDK" Version="2.6.4" />
+    <PackageReference Include="Microsoft.WindowsAppSDK.WinUI" Version="2.6.4" />
+    <PackageReference Include="Microsoft.WindowsAppSDK.DWrite" Version="2.6.4" />
+    <PackageReference Include="Microsoft.WindowsAppSDK.Runtime" Version="2.6.4" />
     <FrameworkReference Include="Microsoft.WindowsDesktop.App" />
     <EmbeddedResource Include="DeviceCatalog.json" />
     <EmbeddedResource Include="tools\Apply-Update.ps1" />
@@ -37,10 +39,6 @@
     <None Update="THIRD-PARTY-NOTICES.md" CopyToPublishDirectory="PreserveNewest" />
     <None Update="LICENSE" CopyToPublishDirectory="PreserveNewest" />
     <None Update="CHANGELOG.md" CopyToPublishDirectory="PreserveNewest" />
-    <None Update="docs\MCHOSE-V9-TURBO-VALIDATION.md" CopyToPublishDirectory="PreserveNewest" />
-    <None Update="docs\ATK-NORDIC-MCHOSE-G87-VALIDATION.md" CopyToPublishDirectory="PreserveNewest" />
-    <None Update="docs\images\*.png" CopyToPublishDirectory="PreserveNewest" />
-    <None Update="Assets\periring.png" CopyToPublishDirectory="PreserveNewest" />
     <None Update="Assets\periring.ico" TargetPath="periring.ico" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Update="Assets\periring-64.png" TargetPath="periring-64.png" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>

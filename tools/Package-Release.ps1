@@ -10,9 +10,7 @@ New-Item -ItemType Directory -Force -Path $releaseDirectory | Out-Null
 try {
     & (Join-Path $projectRoot 'build.ps1') -PublishDirectory $stage
     $required = @('BatteryDisplay.exe', 'BatteryDisplay.dll', 'BatteryDisplay.deps.json', 'BatteryDisplay.runtimeconfig.json',
-        'resources.pri', 'App.xbf', 'periring.ico', 'periring-64.png', 'README.md', 'SUPPORTED-DEVICES.md', 'THIRD-PARTY-NOTICES.md', 'LICENSE',
-        'Assets\periring.png', 'docs\images\devices.png', 'docs\images\device-order.png', 'docs\images\settings.png',
-        'docs\images\battery-alerts.png', 'docs\images\device-detail.png', 'docs\images\updates.png', 'docs\images\diagnostics.png')
+        'resources.pri', 'App.xbf', 'periring.ico', 'periring-64.png', 'README.md', 'SUPPORTED-DEVICES.md', 'THIRD-PARTY-NOTICES.md', 'LICENSE', 'CHANGELOG.md')
     foreach ($name in $required) {
         if (!(Test-Path -LiteralPath (Join-Path $stage $name))) { throw "发布文件缺失：$name" }
     }
@@ -26,11 +24,57 @@ try {
     if ($unexpected) { throw ('发布目录包含非发布文件：' + ($unexpected.Name -join ', ')) }
     $zip = Join-Path $releaseDirectory "PeriRing-v$Version-win-x64.zip"
     Compress-Archive -Path (Join-Path $stage '*') -DestinationPath $zip -Force
-    $hash = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+    $fullHash = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+    $fullSize = (Get-Item -LiteralPath $zip).Length
+
+    # Build lightweight app-only delta patch containing only per-release app files (excluding unchanged framework DLLs).
+    $appStage = Join-Path $projectRoot ('.dotnet\package-app-' + [guid]::NewGuid().ToString('N'))
+    $appFileSet = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    $runtimeFiles = [ordered]@{}
+    try {
+        New-Item -ItemType Directory -Force -Path $appStage | Out-Null
+        $allFiles = Get-ChildItem -LiteralPath $stage -Recurse -File | Sort-Object FullName
+        foreach ($file in $allFiles) {
+            $rel = $file.FullName.Substring($stagePrefix.Length).Replace('\', '/')
+            $isAppFile = ($rel -match '^(BatteryDisplay\.|resources\.pri$|App\.xbf$|periring\.ico$|periring-64\.png$|LICENSE$|[^/]+\.md$)')
+            if ($isAppFile) {
+                [void]$appFileSet.Add($rel)
+                $dest = Join-Path $appStage ($rel.Replace('/', '\'))
+                New-Item -ItemType Directory -Force -Path (Split-Path -Parent $dest) | Out-Null
+                Copy-Item -LiteralPath $file.FullName -Destination $dest -Force
+            } else {
+                $runtimeFiles[$rel] = (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+            }
+        }
+        $appZip = Join-Path $releaseDirectory "PeriRing-v$Version-app-win-x64.zip"
+        Compress-Archive -Path (Join-Path $appStage '*') -DestinationPath $appZip -Force
+        $appHash = (Get-FileHash -LiteralPath $appZip -Algorithm SHA256).Hash.ToLowerInvariant()
+        $appSize = (Get-Item -LiteralPath $appZip).Length
+    } finally {
+        if (Test-Path -LiteralPath $appStage) { Remove-Item -LiteralPath $appStage -Recurse -Force -ErrorAction SilentlyContinue }
+    }
+
+    $manifestFile = Join-Path $releaseDirectory "PeriRing-v$Version-manifest.json"
+    $manifest = [ordered]@{
+        Version = $Version
+        Full = [ordered]@{ Name = [IO.Path]::GetFileName($zip); Size = $fullSize; Sha256 = $fullHash }
+        App = [ordered]@{ Name = [IO.Path]::GetFileName($appZip); Size = $appSize; Sha256 = $appHash; Files = @($appFileSet | Sort-Object) }
+        RuntimeFiles = $runtimeFiles
+    }
+    [IO.File]::WriteAllText($manifestFile, ($manifest | ConvertTo-Json -Depth 4) + "`n", [Text.UTF8Encoding]::new($false))
+    $manifestHash = (Get-FileHash -LiteralPath $manifestFile -Algorithm SHA256).Hash.ToLowerInvariant()
+
     $hashFile = Join-Path $releaseDirectory "PeriRing-v$Version-SHA256.txt"
-    [IO.File]::WriteAllText($hashFile, "$hash  $([IO.Path]::GetFileName($zip))`n", [Text.UTF8Encoding]::new($false))
-    Write-Host "发布包：$zip"
-    Write-Host "SHA256：$hash"
+    $hashLines = @(
+        "$fullHash  $([IO.Path]::GetFileName($zip))"
+        "$appHash  $([IO.Path]::GetFileName($appZip))"
+        "$manifestHash  $([IO.Path]::GetFileName($manifestFile))"
+    ) -join "`n"
+    [IO.File]::WriteAllText($hashFile, $hashLines + "`n", [Text.UTF8Encoding]::new($false))
+    Write-Host "发布包：$zip ($([math]::Round($fullSize / 1MB, 2)) MB)"
+    Write-Host "增量包：$appZip ($([math]::Round($appSize / 1KB, 1)) KB)"
+    Write-Host "清单：$manifestFile"
+    Write-Host "SHA256：$fullHash"
 } finally {
     if (Test-Path -LiteralPath $stage) { Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction SilentlyContinue }
 }

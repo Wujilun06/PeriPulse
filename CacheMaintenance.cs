@@ -6,6 +6,61 @@ internal static class CacheMaintenance
 {
     private static readonly Regex temporaryName = new(@"^PeriRing-(?:diagnostics|update)-[a-f0-9]{32}(?:\.zip)?$", RegexOptions.IgnoreCase);
     private static readonly Regex exportName = new(@"^PeriRing-diagnostics-[a-f0-9]{32}\.zip(?:\.partial)?$", RegexOptions.IgnoreCase);
+    // Removed when switching from the full Microsoft.WindowsAppSDK metapackage to modular WinUI packages
+    // and excluding repository-only screenshots from release archives.
+    private static readonly string[] obsoleteInstallFiles =
+    [
+        "DirectML.dll", "onnxruntime.dll", "Microsoft.ML.OnnxRuntime.dll", "System.Numerics.Tensors.dll",
+        "Microsoft.Windows.AI.MachineLearning.dll", "Microsoft.Windows.AI.MachineLearning.Projection.dll",
+        "Microsoft.Windows.AI.ContentSafety.Projection.dll", "Microsoft.Windows.AI.Foundation.Projection.dll",
+        "Microsoft.Windows.AI.Imaging.Projection.dll", "Microsoft.Windows.AI.Projection.dll",
+        "Microsoft.Windows.AI.Text.Projection.dll", "Microsoft.Windows.AI.Video.Projection.dll",
+        "Microsoft.Graphics.Imaging.Projection.dll", "Microsoft.Windows.Search.Projection.dll",
+        "Microsoft.Windows.Widgets.Projection.dll",
+        @"Assets\periring.png",
+        @"docs\MCHOSE-V9-TURBO-VALIDATION.md", @"docs\ATK-NORDIC-MCHOSE-G87-VALIDATION.md",
+        @"docs\images\atk-nordic-mchose-g87.png", @"docs\images\battery-alerts.png", @"docs\images\device-detail.png",
+        @"docs\images\device-order.png", @"docs\images\devices.png", @"docs\images\diagnostics.png",
+        @"docs\images\settings.png", @"docs\images\updates.png"
+    ];
+
+    internal static void PruneObsoleteInstallFiles(string root)
+    {
+        try
+        {
+            root = Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar);
+            if (!Directory.Exists(root) || (File.GetAttributes(root) & FileAttributes.ReparsePoint) != 0) return;
+            // Never remove files inside a source repository checkout.
+            if (Directory.Exists(Path.Combine(root, ".git")) || File.Exists(Path.Combine(root, ".git"))) return;
+            string depsPath = Path.Combine(root, "BatteryDisplay.deps.json");
+            string depsText = File.Exists(depsPath) ? File.ReadAllText(depsPath) : "";
+            foreach (string relative in obsoleteInstallFiles)
+            {
+                string fileName = Path.GetFileName(relative);
+                if (depsText.Contains(fileName, StringComparison.OrdinalIgnoreCase)) continue;
+                string full = Path.GetFullPath(Path.Combine(root, relative));
+                if (!full.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)) continue;
+                if (!File.Exists(full)) continue;
+                string? parent = Path.GetDirectoryName(full);
+                bool linked = false;
+                while (parent is not null && parent.Length >= root.Length)
+                {
+                    if ((File.GetAttributes(parent) & FileAttributes.ReparsePoint) != 0) { linked = true; break; }
+                    parent = Path.GetDirectoryName(parent);
+                }
+                if (linked || (File.GetAttributes(full) & FileAttributes.ReparsePoint) != 0) continue;
+                try { File.Delete(full); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+            }
+            foreach (string dir in new[] { @"docs\images", "docs", "Assets" })
+            {
+                string fullDir = Path.Combine(root, dir);
+                if (!Directory.Exists(fullDir) || (File.GetAttributes(fullDir) & FileAttributes.ReparsePoint) != 0) continue;
+                try { if (!Directory.EnumerateFileSystemEntries(fullDir).Any()) Directory.Delete(fullDir); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+    }
     internal static bool DeleteOwned(string path, string root, bool temporary)
     {
         try
@@ -50,6 +105,7 @@ internal static class CacheMaintenance
     {
         try
         {
+            PruneObsoleteInstallFiles(AppContext.BaseDirectory);
             DebugService.Cleanup();
             PruneExports(DebugService.ExportDirectory, DateTime.UtcNow);
             string temp = Path.GetTempPath();
