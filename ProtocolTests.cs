@@ -99,11 +99,14 @@ internal static class ProtocolTests
         var keyboard = new MchoseKeyboardAdapter();
         Check(keyboard.Matches(g87) && !keyboard.Matches(g87 with { Product = 0x2002 })
             && !keyboard.Matches(g87 with { Caps = g87.Caps with { FeatureLength = 7 } })
+            && !keyboard.Matches(g87 with { Caps = g87.Caps with { InputLength = 8 } })
             && !keyboard.Matches(g87 with { Caps = g87.Caps with { UsagePage = 0xFF02 } }),
             "MCHOSE keyboard only queries its 8-byte vendor feature collection");
         byte[] g87Reply = [0x06, 0x00, 0x02, 100, 100, 100, 0x95, 0x58];
         Check(MchoseKeyboardAdapter.Parse(g87Reply, g87) is { Connected: true, Battery: 100, Transport: "2.4G", Charging: false },
             "MCHOSE keyboard report carries the pack level");
+        Check(MchoseKeyboardAdapter.Parse([0x06, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00], g87) is null,
+            "MCHOSE keyboard rejects a zero-filled offline report");
         g87Reply[3] = 101;
         Check(MchoseKeyboardAdapter.Parse(g87Reply, g87) is null, "MCHOSE keyboard rejects an invalid percentage");
         g87Reply[3] = 64; g87Reply[0] = 0x07;
@@ -123,6 +126,9 @@ internal static class ProtocolTests
         byte[] nordicReply = [8, 0x72, 0, 0x05, 0, 0x07, 1, 52, 0x50, 0x0F];
         Check(AtkNordicAdapter.Parse(nordicReply, atkNordic) is { Connected: true, Battery: 52, Transport: "2.4G" },
             "ATK Nordic recorded 52% frame");
+        Check(AtkNordicAdapter.Parse([8, 0x72, 0, 0x05, 0, 0x07, 1, 0, 0, 0], atkNordic) is null
+            && AtkNordicAdapter.Parse([8, 0x72, 0, 0x05, 0, 0x07, 1, 0, 0xE4, 0x0C], atkNordic) is { Battery: 0 },
+            "ATK Nordic rejects zero-voltage offline replies without dropping a live 0% battery");
         nordicReply[1] = 0x73;
         Check(AtkNordicAdapter.Parse(nordicReply, atkNordic) is null, "ATK Nordic ignores answers to other commands");
         nordicReply[1] = 0x72; nordicReply[5] = 0x08;

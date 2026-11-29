@@ -25,8 +25,11 @@ internal sealed class AtkNordicAdapter(Func<HidDescriptor, IHidBatterySession> c
             // Drop reports queued by an earlier query so a stale frame cannot be read as this answer.
             for (int i = 0; i < 20; i++)
                 if (await connection.ReadAsync(1, token) is null) break;
-            try { await connection.WriteAsync(BatteryRequest(), token); }
+            using var writeTimeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+            writeTimeout.CancelAfter(1000);
+            try { await connection.WriteAsync(BatteryRequest(), writeTimeout.Token); }
             catch (IOException) { continue; }
+            catch (OperationCanceledException) when (!token.IsCancellationRequested) { continue; }
             var reading = await connection.ReadUntilAsync(6, 120, response => Parse(response, d), token);
             if (reading is not null) return [reading];
         }
@@ -43,8 +46,10 @@ internal sealed class AtkNordicAdapter(Func<HidDescriptor, IHidBatterySession> c
 
     internal static Peripheral? Parse(byte[]? response, HidDescriptor d)
     {
+        // Reject uninitialized/offline zero-level + zero-voltage replies.
         if (response is null || response.Length < 10 || response[0] != 0x08 || response[1] != 0x72
-            || response[5] != 0x07 || response[7] > 100) return null;
+            || response[5] != 0x07 || response[7] > 100
+            || (response[7] == 0 && response[8] == 0 && response[9] == 0)) return null;
         return new(d.Id, "ATK 2.4G 鼠标", true, response[7], "ATK 2.4G 电量", "2.4G");
     }
 }

@@ -12,7 +12,7 @@ internal sealed class MchoseKeyboardAdapter(Func<HidDescriptor, IHidBatterySessi
     // The vendor ID is shared with other Compx keyboards and the receiver ID is generic,
     // so the feature-only collection and its exact report length are part of the match.
     public bool Matches(HidDescriptor d) => d is { Vendor: 0x41E4, Product: 0x2001 }
-        && d.Caps is { UsagePage: 0xFF04, Usage: 2, FeatureLength: ReportLength };
+        && d.Caps is { UsagePage: 0xFF04, Usage: 2, InputLength: 0, OutputLength: 0, FeatureLength: ReportLength };
 
     internal const byte ReportId = 0x06;
     internal const int ReportLength = 8;
@@ -31,7 +31,8 @@ internal sealed class MchoseKeyboardAdapter(Func<HidDescriptor, IHidBatterySessi
 
     internal static Peripheral? Parse(byte[]? response, HidDescriptor d)
     {
-        if (response is null || response.Length < 4 || response[0] != ReportId || response[3] > 100) return null;
+        // A zero level is treated as unavailable/offline rather than a confirmed empty pack.
+        if (response is null || response.Length < 4 || response[0] != ReportId || response[3] is 0 or > 100) return null;
         return new(d.Id, "迈从 · MCHOSE 2.4G 键盘", true, response[3], "迈从键盘电量", "2.4G");
     }
 }

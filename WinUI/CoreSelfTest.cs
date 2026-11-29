@@ -248,7 +248,9 @@ internal static class CoreSelfTest
         if (FlyoutWindow.DeviceGlyph(new("ds-edge", "Sony DualSense Edge", true, null, "索尼手柄报告")) != "\uE967"
             || FlyoutWindow.DeviceGlyph(new("vk75", "Valkyrie 75", true, 80, "瓦尔基里 / SONiX 键盘")) != "\uE765"
             || FlyoutWindow.DeviceGlyph(new("v75x", "ATK V75X", true, 90, "ATK 键盘电量")) != "\uE765"
+            || FlyoutWindow.DeviceGlyph(new("g87", "迈从 · MCHOSE 2.4G 键盘", true, 100, "迈从键盘电量")) != "\uE765"
             || FlyoutWindow.DeviceGlyph(new("v9", "迈从 MCHOSE V9 Turbo+", true, 76, "迈从耳机电量服务")) != "\uE7F6"
+            || FlyoutWindow.DeviceGlyph(new("atk-nordic", "ATK 2.4G 鼠标", true, 52, "ATK 2.4G 电量")) != "\uE962"
             || FlyoutWindow.DeviceGlyph(new("ax5", "MCHOSE AX5 V2", true, 80, "迈从接收器")) != "\uE962")
             failures.Add("DeviceGlyph distinguishes controllers, keyboards, headsets and mice");
         checks++;

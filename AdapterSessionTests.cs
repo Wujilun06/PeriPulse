@@ -122,6 +122,11 @@ internal static class AdapterSessionTests
         Check((await new AtkNordicAdapter(_ => nordicTimeout).ReadAsync(nordicDesc, [nordicDesc], CancellationToken.None)).Count == 0
             && nordicTimeout.Writes.Count == AtkNordicAdapter.Attempts && nordicTimeout.Disposed,
             "ATK Nordic session retries a sleeping mouse without fabricating a level");
+        int nordicWriteCalls = 0;
+        var nordicWriteRetry = new MockSession(writeReply: _ => ++nordicWriteCalls == 1 ? throw new IOException("busy") : [nordicValid]);
+        var nordicRecovered = await new AtkNordicAdapter(_ => nordicWriteRetry).ReadAsync(nordicDesc, [nordicDesc], CancellationToken.None);
+        Check(nordicRecovered.Single() is { Battery: 64, Transport: "2.4G" } && nordicWriteRetry.Writes.Count == 2 && nordicWriteRetry.Disposed,
+            "ATK Nordic session recovers after a transient write error");
 
         return checks;
     }
