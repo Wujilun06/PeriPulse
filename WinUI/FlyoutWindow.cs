@@ -43,6 +43,10 @@ internal sealed partial class FlyoutWindow : Window
     private Storyboard? refreshSpinMotion;
     private readonly ScrollViewer scroll = new() { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
     private readonly IntPtr hwnd;
+    private readonly DashboardShell? dashboardShell;
+    private DashboardDevices? deviceBrowser;
+    private bool IsDashboard => dashboardShell is not null;
+    private bool IsDashboardDevicePage => IsDashboard && page is "overview" or "mouse" or "keyboard" or "headset" or "controller";
     private readonly Microsoft.UI.Dispatching.DispatcherQueueTimer deactivateTimer;
     private string page = "devices";
     private readonly Stack<string> navigation = new();
@@ -75,12 +79,12 @@ internal sealed partial class FlyoutWindow : Window
     private Color CardColor => Dark ? Color.FromArgb(185, 47, 47, 47) : Color.FromArgb(205, 255, 255, 255);
     private Brush Accent => accentBrush;
 
-    public FlyoutWindow(TrayController controller)
+    public FlyoutWindow(TrayController controller, bool dashboard = false)
     {
         this.controller = controller;
         Title = AppBrand.DisplayName;
-        SystemBackdrop = new DesktopAcrylicBackdrop();
-        root.Padding = new Thickness(16);
+        SystemBackdrop = dashboard ? new MicaBackdrop() : new DesktopAcrylicBackdrop();
+        root.Padding = new Thickness(dashboard ? 24 : 16);
         root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -118,16 +122,28 @@ internal sealed partial class FlyoutWindow : Window
             refreshIcon.RenderTransform = refreshSpinTransform;
         }
         footer.Children.Add(refresh);
-        var exit = IconButton("\uE7E8", "退出", controller.Quit);
+        var exit = IconButton("\uE8A7", "打开主面板", controller.ShowDashboard);
         Grid.SetColumn(exit, 1);
         footer.Children.Add(exit);
         footerHost.Children.Add(footer);
         Grid.SetRow(footerHost, 2);
-        root.Children.Add(footerHost);
-        Content = new Border { CornerRadius = new CornerRadius(10), Child = root };
+        if (dashboard)
+        {
+            page = "overview";
+            body.Spacing = 12;
+            dashboardShell = new DashboardShell();
+            dashboardShell.SetWorkspace(root);
+            dashboardShell.DestinationInvoked += SelectDashboardPage;
+            Content = dashboardShell;
+        }
+        else
+        {
+            root.Children.Add(footerHost);
+            Content = new Border { CornerRadius = new CornerRadius(10), Child = root };
+        }
         hwnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
-        NativeWindow.HideFromSwitchers(AppWindow, hwnd);
-        if (AppWindow.Presenter is OverlappedPresenter presenter)
+        if (!dashboard) NativeWindow.HideFromSwitchers(AppWindow, hwnd);
+        if (!dashboard && AppWindow.Presenter is OverlappedPresenter presenter)
         {
             presenter.SetBorderAndTitleBar(true, false);
             presenter.IsResizable = true;
@@ -138,9 +154,16 @@ internal sealed partial class FlyoutWindow : Window
         string icon = Path.Combine(AppContext.BaseDirectory, AppBrand.IconFileName);
         if (File.Exists(icon)) AppWindow.SetIcon(icon);
         NativeWindow.Configure(hwnd);
-        NativeWindow.SetMinimumSize(hwnd, 340, 240);
-        NativeWindow.SetDeviceChangeHandler(hwnd, controller.NotifyDeviceChanged);
-        AppWindow.Closing += (_, e) => { if (!AllowClose) { e.Cancel = true; HideFlyout(); } };
+        NativeWindow.SetMinimumSize(hwnd, dashboard ? 560 : 340, dashboard ? 435 : 240);
+        if (!dashboard) NativeWindow.SetDeviceChangeHandler(hwnd, controller.NotifyDeviceChanged);
+        AppWindow.Closing += (_, e) =>
+        {
+            if (AllowClose) return;
+            e.Cancel = true;
+            if (dashboard && (controller.Preferences.ExitOnDashboardClose || !controller.Preferences.EnableTrayIcon))
+                DispatcherQueue.TryEnqueue(controller.Quit);
+            else HideFlyout();
+        };
         deactivateTimer = DispatcherQueue.CreateTimer();
         deactivateTimer.Interval = TimeSpan.FromMilliseconds(140);
         deactivateTimer.IsRepeating = false;
@@ -156,7 +179,7 @@ internal sealed partial class FlyoutWindow : Window
         };
         AppWindow.Changed += (_, e) =>
         {
-            if (!e.DidSizeChange || positioning || !visible || (AppWindow.Size.Width == plannedSize.Width && AppWindow.Size.Height == plannedSize.Height)) return;
+            if (dashboard || !e.DidSizeChange || positioning || !visible || (AppWindow.Size.Width == plannedSize.Width && AppWindow.Size.Height == plannedSize.Height)) return;
             double scale = NativeWindow.Scale(hwnd);
             controller.Preferences.PopupWidth = AppWindow.Size.Width / scale;
             controller.Preferences.PopupHeight = AppWindow.Size.Height / scale;
@@ -164,9 +187,9 @@ internal sealed partial class FlyoutWindow : Window
         };
         Activated += (_, e) =>
         {
-            if (e.WindowActivationState == WindowActivationState.Deactivated && !pinned) deactivateTimer.Start();
+            if (!dashboard && e.WindowActivationState == WindowActivationState.Deactivated && !pinned) deactivateTimer.Start();
         };
-        root.KeyDown += (_, e) => { if (e.Key == Windows.System.VirtualKey.Escape) { HideFlyout(); e.Handled = true; } };
+        root.KeyDown += (_, e) => { if (!dashboard && e.Key == Windows.System.VirtualKey.Escape) { HideFlyout(); e.Handled = true; } };
         root.ActualThemeChanged += (_, _) => { if (!updating) UpdateView(); };
         ApplyTheme();
         UpdateView();
@@ -175,7 +198,8 @@ internal sealed partial class FlyoutWindow : Window
     private void ApplyTheme()
     {
         root.RequestedTheme = controller.Preferences.Theme switch { "Dark" => ElementTheme.Dark, "Light" => ElementTheme.Light, _ => ElementTheme.Default };
-        root.Background = new SolidColorBrush(Dark ? Color.FromArgb(195, 26, 26, 26) : Color.FromArgb(195, 247, 247, 247));
+        if (dashboardShell is not null) dashboardShell.RequestedTheme = root.RequestedTheme;
+        if (!IsDashboard) root.Background = new SolidColorBrush(Dark ? Color.FromArgb(195, 26, 26, 26) : Color.FromArgb(195, 247, 247, 247));
         cardBackground.Color = CardColor;
         cardBorder.Color = Dark ? Color.FromArgb(35, 255, 255, 255) : Color.FromArgb(18, 0, 0, 0);
         separator.Color = Dark ? Color.FromArgb(24, 255, 255, 255) : Color.FromArgb(18, 0, 0, 0);
@@ -217,6 +241,7 @@ internal sealed partial class FlyoutWindow : Window
     }
 
     public void ToggleFlyout() { if (visible) HideFlyout(); else ShowFlyout(); }
+    public void DismissFlyout() => HideFlyout();
     public void ShowFlyout()
     {
         bool opening = !visible;
@@ -228,23 +253,30 @@ internal sealed partial class FlyoutWindow : Window
             pageMotion = null;
         }
         UpdateView(opening);
-        if (opening)
+        if (opening && !IsDashboard)
         {
             double height = page == "devices" ? Math.Clamp(210 + controller.Devices.Count(d => d.IsPresent) * 80 + (controller.Devices.All(d => !d.IsPresent) ? 130 : 0), 280, 600)
                 : page == "manage" ? Math.Clamp(170 + controller.ManagedDevices.Count * 80, 300, 620) : 620;
             PositionFlyout(controller.Preferences.PopupWidth, controller.Preferences.PopupHeight > 0 ? controller.Preferences.PopupHeight : height);
         }
+        if (IsDashboard && plannedSize.Width == 0)
+        {
+            NativeWindow.Position(AppWindow, hwnd, 1120, 780, centered: true);
+            plannedSize = AppWindow.Size;
+        }
         AppWindow.Show();
         Activate();
+        if (AppWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Minimized } presenter) presenter.Restore();
         NativeWindow.Show(hwnd);
         visible = true;
-        if (opening) windowMotion = Fade(true, 210, null, root);
+        if (opening && !IsDashboard) windowMotion = Fade(true, 210, null, root);
         if (opening) controller.Refresh();
     }
     private void HideFlyout()
     {
         if (!visible) return;
         visible = false;
+        if (IsDashboard) { AppWindow.Hide(); return; }
         deactivateTimer.Stop();
         windowMotion?.Stop();
         int revision = ++motionRevision;
@@ -262,13 +294,13 @@ internal sealed partial class FlyoutWindow : Window
     }
     private void GoBack()
     {
-        page = navigation.TryPop(out var previous) ? previous : "devices";
+        page = navigation.TryPop(out var previous) ? previous : IsDashboard ? "overview" : "devices";
         UpdateView();
     }
     public void ShowSettings() => Navigate("settings");
     private void ShowBatteryAlerts() => Navigate("battery-alerts");
     private void ShowDiagnostics() => Navigate("diagnostics");
-    public void ShowDevices() { navigation.Clear(); page = "devices"; UpdateView(); }
+    public void ShowDevices() { navigation.Clear(); page = IsDashboard ? "overview" : "devices"; UpdateView(); }
     public void ShowSupport() => Navigate("support");
     public void ShowDeviceManagement() => Navigate("manage");
     public void ShowUpdates() => Navigate("updates");
@@ -283,8 +315,6 @@ internal sealed partial class FlyoutWindow : Window
         }
         finally { positioning = false; }
     }
-
-    public void ApplySettings() => UpdateView();
 
     private Storyboard? Fade(bool entering, int milliseconds, Action? completed, params FrameworkElement[] surfaces)
     {
@@ -380,6 +410,15 @@ internal sealed partial class FlyoutWindow : Window
             ToolTipService.SetToolTip(refresh, refreshHint);
             AutomationProperties.SetName(refresh, refreshHint);
             bool pageChanged = renderedPage != page;
+            if (IsDashboard)
+            {
+                UpdateDashboardHeader();
+                if (!pageChanged && !force && IsDashboardDevicePage)
+                {
+                    UpdateDashboardDevices();
+                    return;
+                }
+            }
             if (!pageChanged && IsDeviceDetail)
             {
                 UpdateDeviceDetail();
@@ -395,6 +434,7 @@ internal sealed partial class FlyoutWindow : Window
                     || renderedInstallingUpdate != controller.InstallingUpdate || renderedUpdateStatus != controller.UpdateStatus,
                 "support" => !ReferenceEquals(renderedProviders, controller.Providers),
                 "manage" => renderedManagement != management,
+                "history" => renderedHistoryAt != controller.Updated,
                 _ => renderedDeviceState != deviceState || renderedError != controller.Error
                     || controller.Devices.Count == 0 && renderedRefreshing != controller.Refreshing
             };
@@ -402,7 +442,9 @@ internal sealed partial class FlyoutWindow : Window
             if (pageChanged) pageMotion?.Stop();
             if (pageChanged || force) BuildHeader();
             body.Children.Clear();
-            if (page == "settings") BuildSettings();
+            if (IsDashboardDevicePage) BuildDashboardDevices();
+            else if (page == "history") BuildHistoryPage();
+            else if (page == "settings") BuildSettings();
             else if (page == "battery-alerts") BuildBatteryAlerts();
             else if (page == "diagnostics") BuildDiagnostics();
             else if (page == "manage") BuildManagement();
@@ -438,6 +480,7 @@ internal sealed partial class FlyoutWindow : Window
     private void BuildHeader()
     {
         header.Children.Clear();
+        if (IsDashboard) { BuildDashboardHeader(); return; }
         var title = new TextBlock { FontSize = 18, FontWeight = FontWeights.SemiBold };
         var row = new Grid { ColumnSpacing = 8 };
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -453,6 +496,7 @@ internal sealed partial class FlyoutWindow : Window
             "battery-alerts" => "低电量提醒", "diagnostics" => "诊断与日志",
             _ => IsDeviceDetail ? "设备详情" : AppBrand.Name
         };
+        if (controller.IsPreview) title.Text += " · 预览";
         title.VerticalAlignment = VerticalAlignment.Center;
         Grid.SetColumn(title, 1);
         row.Children.Add(title);
@@ -525,9 +569,9 @@ internal sealed partial class FlyoutWindow : Window
         content.Children.Add(new TextBlock { Text = state, FontSize = 11, Foreground = Accent, TextWrapping = TextWrapping.Wrap });
         return Card(content);
     }
-    private Grid ToggleSetting(string glyph, string title, string? description, bool enabled, Action<bool> changed, string? hint = null)
+    private Grid ToggleSetting(string glyph, string title, string? description, bool enabled, Action<bool> changed, string? hint = null, bool canChange = true)
     {
-        var toggle = new ToggleSwitch { IsOn = enabled, OnContent = "", OffContent = "", MinWidth = 0, Width = 44, VerticalAlignment = VerticalAlignment.Center };
+        var toggle = new ToggleSwitch { IsOn = enabled, IsEnabled = canChange, OnContent = "", OffContent = "", MinWidth = 0, Width = 44, VerticalAlignment = VerticalAlignment.Center };
         AutomationProperties.SetName(toggle, title);
         toggle.Toggled += (_, _) => { if (!updating) changed(toggle.IsOn); };
         var row = SettingsRow(glyph, title, description, toggle);

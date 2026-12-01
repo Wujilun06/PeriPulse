@@ -31,7 +31,8 @@ internal static class TrayIcon
         return bitmap;
     }
 
-    internal static Icon CreateCombined(IReadOnlyList<Peripheral> devices, bool error = false, int size = 32, int lowThreshold = Preferences.DefaultLowBatteryThreshold)
+    internal static Icon CreateCombined(IReadOnlyList<Peripheral> devices, bool error = false, int size = 32,
+        int lowThreshold = Preferences.DefaultLowBatteryThreshold, Func<Peripheral, int>? thresholdFor = null)
     {
         size = Math.Clamp(size, 16, 256);
         using var bitmap = CreateCanvas(size, out var g);
@@ -41,7 +42,7 @@ internal static class TrayIcon
             var foreground = light ? Color.FromArgb(25, 30, 35) : Color.FromArgb(246, 248, 250);
             var low = Color.FromArgb(246, 87, 94);
             var charging = ChargingColor(light);
-            var layout = SegmentedRing.Layout(devices, lowThreshold);
+            var layout = SegmentedRing.Layout(devices, lowThreshold, thresholdFor);
             using var track = new Pen(Color.FromArgb(light ? 72 : 76, foreground), 4.2f) { StartCap = LineCap.Round, EndCap = LineCap.Round };
             foreach (var segment in layout)
             {
@@ -88,7 +89,8 @@ internal static class TrayIcon
         return ToIcon(bitmap);
     }
 
-    internal static Icon CreateConcentric(IReadOnlyList<Peripheral> devices, bool error = false, int size = 32, int lowThreshold = Preferences.DefaultLowBatteryThreshold, bool colorRings = false)
+    internal static Icon CreateConcentric(IReadOnlyList<Peripheral> devices, bool error = false, int size = 32,
+        int lowThreshold = Preferences.DefaultLowBatteryThreshold, bool colorRings = false, Func<Peripheral, int>? thresholdFor = null)
     {
         size = Math.Clamp(size, 16, 256);
         using var bitmap = CreateCanvas(size, out var g);
@@ -101,7 +103,7 @@ internal static class TrayIcon
             Color[] palette = light
                 ? [Color.FromArgb(255, 22, 148, 106), Color.FromArgb(255, 26, 118, 210), Color.FromArgb(255, 208, 128, 16), Color.FromArgb(255, 126, 87, 194)]
                 : [Color.FromArgb(255, 86, 217, 165), Color.FromArgb(255, 76, 185, 255), Color.FromArgb(255, 255, 198, 72), Color.FromArgb(255, 192, 152, 255)];
-            var layers = ConcentricRing.Layout(devices, lowThreshold);
+            var layers = ConcentricRing.Layout(devices, lowThreshold, thresholdFor);
             if (layers.Count == 0)
             {
                 using var idle = new Pen(Color.FromArgb(error ? 110 : 145, foreground), 4.0f);
@@ -149,7 +151,8 @@ internal static class TrayIcon
         return ToIcon(bitmap);
     }
 
-    internal static Icon CreateDotRing(IReadOnlyList<Peripheral> devices, bool error = false, int size = 32, int lowThreshold = Preferences.DefaultLowBatteryThreshold)
+    internal static Icon CreateDotRing(IReadOnlyList<Peripheral> devices, bool error = false, int size = 32,
+        int lowThreshold = Preferences.DefaultLowBatteryThreshold, Func<Peripheral, int>? thresholdFor = null)
     {
         size = Math.Clamp(size, 16, 256);
         using var bitmap = CreateCanvas(size, out var g);
@@ -217,7 +220,9 @@ internal static class TrayIcon
                 else
                 {
                     int level = minLevel.Value;
-                    Color activeColor = lowestCharging ? chargingColor : level <= lowThreshold ? low : foreground;
+                    bool lowReading = thresholdFor is null ? !lowestCharging && level <= lowThreshold
+                        : devices.Any(d => !d.Charging && d.GaugeValue is int gauge && gauge <= thresholdFor(d));
+                    Color activeColor = lowReading ? low : lowestCharging ? chargingColor : foreground;
                     float exact = level / 100f * 8f;
                     for (int i = 0; i < 8; i++)
                     {

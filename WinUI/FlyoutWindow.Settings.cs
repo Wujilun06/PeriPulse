@@ -121,8 +121,24 @@ internal sealed partial class FlyoutWindow
         var displayGroup = Card(displayGroupContent);
         displayGroup.Padding = new Thickness(0);
 
-        body.Children.Add(SectionLabel("托盘与显示", first: true));
-        body.Children.Add(displayGroup);
+        var traySection = IsDashboard ? new StackPanel { Spacing = 12 } : body;
+        traySection.Children.Add(SectionLabel("托盘与显示", first: !IsDashboard));
+        if (IsDashboard)
+        {
+            var hover = ToggleSetting("\uE8D4", "悬停显示电量", "托盘图标悬停时打开简明列表", controller.Preferences.ShowTrayHover,
+                value => { controller.Preferences.ShowTrayHover = value; controller.Save(); }, canChange: controller.Preferences.EnableTrayIcon);
+            traySection.Children.Add(SettingsGroup(
+                ToggleSetting("\uE718", "启用托盘图标", "关闭后启动时打开主面板，关闭窗口时退出", controller.Preferences.EnableTrayIcon,
+                    value =>
+                    {
+                        controller.Preferences.EnableTrayIcon = value;
+                        if (!value) controller.Preferences.ShowDashboardOnLaunch = true;
+                        controller.Save();
+                        UpdateView(force: true);
+                    }),
+                hover));
+        }
+        traySection.Children.Add(displayGroup);
 
         var themeSwitcher = BuildThemeSwitcher();
         var interval = new ComboBox { Width = 96, MinWidth = 0, FontSize = 12, VerticalAlignment = VerticalAlignment.Center, ItemsSource = new[] { "15 秒", "30 秒", "1 分钟", "5 分钟" }, SelectedIndex = Array.IndexOf(new[] { 15, 30, 60, 300 }, controller.Preferences.RefreshSeconds) };
@@ -130,13 +146,22 @@ internal sealed partial class FlyoutWindow
         if (interval.SelectedIndex < 0) interval.SelectedIndex = 2;
         interval.SelectionChanged += (_, _) => { if (!updating && interval.SelectedIndex >= 0) { controller.Preferences.RefreshSeconds = new[] { 15, 30, 60, 300 }[interval.SelectedIndex]; controller.Save(); } };
 
-        body.Children.Add(SectionLabel("常规"));
+        body.Children.Add(SectionLabel("常规", first: IsDashboard));
         string alertState = controller.Preferences.LowBatteryAlerts ? "已开启" : "已关闭";
         body.Children.Add(SettingsGroup(
             SettingsRow("\uE790", "外观", "浮层与菜单配色", themeSwitcher),
             SettingsLink("\uE7E7", "低电量提醒", "过低时发送系统通知", ShowBatteryAlerts, $"{alertState} · 阈值 {controller.Preferences.LowBatteryThreshold}%"),
             ToggleSetting("\uE7E8", "开机启动", "登录后驻留系统托盘", TrayController.StartupEnabled(), controller.SetStartup),
             SettingsRow("\uE72C", "后台刷新", "自动轮询电量间隔", interval)));
+        if (IsDashboard)
+        {
+            var launch = ToggleSetting("\uE8A7", "启动时打开主面板", "关闭后启动时驻留托盘", controller.Preferences.ShowDashboardOnLaunch,
+                value => { controller.Preferences.ShowDashboardOnLaunch = value; controller.Save(); }, canChange: controller.Preferences.EnableTrayIcon);
+            var close = ToggleSetting("\uE8BB", "关闭窗口时退出", "关闭此选项后，关闭窗口会返回托盘", controller.Preferences.ExitOnDashboardClose,
+                value => { controller.Preferences.ExitOnDashboardClose = value; controller.Save(); }, canChange: controller.Preferences.EnableTrayIcon);
+            body.Children.Add(SettingsGroup(launch, close));
+            body.Children.Add(traySection);
+        }
 
         body.Children.Add(SectionLabel("支持与诊断"));
         body.Children.Add(SettingsGroup(
@@ -302,13 +327,25 @@ internal sealed partial class FlyoutWindow
 
     private void BuildDiagnostics()
     {
+        if (IsDashboard)
+        {
+            var about = new StackPanel { Spacing = 8 };
+            about.Children.Add(new TextBlock { Text = $"PeriPulse · v{UpdateService.CurrentLabel}", FontSize = 18, FontWeight = FontWeights.SemiBold });
+            about.Children.Add(new TextBlock { Text = "基于 PeriRing 开发，遵循 GPL-3.0。设备读数和诊断数据保存在本机。", TextWrapping = TextWrapping.Wrap });
+            about.Children.Add(new HyperlinkButton { Content = "源代码与许可证", NavigateUri = new Uri(UpdateService.Repository) });
+            about.Children.Add(new HyperlinkButton { Content = "上游项目 PeriRing", NavigateUri = new Uri("https://github.com/echoinzephyr/PeriRing") });
+            body.Children.Add(Card(about));
+            body.Children.Add(SettingsGroup(
+                SettingsLink("\uE946", "支持设备", "查看读取渠道和接口支持范围", ShowSupport),
+                SettingsLink("\uE895", "检查更新", "查看 PeriPulse 的已发布版本", controller.CheckForUpdates)));
+        }
         body.Children.Add(SectionLabel("日志记录", first: true));
         body.Children.Add(SettingsGroup(
             ToggleSetting("\uEBE8", "Debug 模式", "记录扫描过程与错误，仅保存在本机", controller.Preferences.DebugMode,
                 value => { controller.Preferences.DebugMode = value; controller.Save(); })));
         body.Children.Add(SectionLabel("诊断数据"));
         body.Children.Add(SettingsGroup(
-            SettingsLink("\uE9D9", "导出诊断包", "设备接口、适配状态和日志，不会自动上传", controller.ExportDiagnostics),
+            SettingsLink("\uE9D9", "导出诊断包", "分享前请检查包中的设备名称和日志", controller.ExportDiagnostics),
             SettingsLink("\uE74D", "清理诊断数据", "删除本地日志及导出包，保留设备设置", controller.ClearDiagnostics)));
     }
 
@@ -339,6 +376,12 @@ internal sealed partial class FlyoutWindow
                 statusCard.Visibility = Visibility.Visible;
             })));
         body.Children.Add(statusCard);
+        if (IsDashboard)
+        {
+            body.Children.Add(SectionLabel("单台设备"));
+            foreach (var device in controller.PresentedDevices)
+                body.Children.Add(Card(DeviceDetailLink(device.Id, device.DisplayName, 13)));
+        }
     }
 
     private void BuildManagement()
@@ -393,6 +436,12 @@ internal sealed partial class FlyoutWindow
                 controller.SetOrder(list.Items.Cast<ListViewItem>().Select(item => (string)item.Tag));
         };
         if (devices.Count > 0) body.Children.Add(list);
+        if (IsDashboard)
+        {
+            var hidden = controller.PresentedDevices.Where(d => controller.Preferences.DashboardHiddenDevices.Contains(d.Id)).ToArray();
+            if (hidden.Length > 0) body.Children.Add(SectionLabel("主面板隐藏的设备"));
+            foreach (var device in hidden) body.Children.Add(Card(DeviceDetailLink(device.Id, device.DisplayName, 13)));
+        }
         var historical = HistoricalDevices();
         if (historical.Count == 0) return;
         body.Children.Add(SectionLabel("有历史记录的设备"));

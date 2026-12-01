@@ -1,4 +1,12 @@
-# 环电 · PeriRing
+# PeriPulse · 外设电量中心
+
+PeriPulse 是基于环电 · PeriRing 的 Windows 11 外设电量管理应用。启动后可从主面板查看设备、筛选电量状态和浏览历史。托盘图标左键打开快捷浮层，右键菜单可打开主面板、刷新、进入设置或退出。
+
+在解压后的完整程序目录运行 `BatteryDisplay.exe`。`--show` 可从命令行打开主面板，`--ui-preview` 可用示例设备预览界面。[P1 改造与验收记录](https://github.com/Wujilun06/PeriPulse/blob/feature/peripheral-center-ui/docs/P1-UI.md)
+
+项目保留上游作者和贡献者署名、GPL-3.0 许可证及第三方声明。以下是 PeriRing 上游文档，供核对原版用法和协议来源。[PeriRing 上游仓库](https://github.com/echoinzephyr/PeriRing)
+
+---
 
 <img src="Assets/periring.png" width="96" alt="环电 PeriRing 图标">
 

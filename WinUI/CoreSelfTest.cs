@@ -15,6 +15,7 @@ internal static class CoreSelfTest
         checks += BatteryHistoryTests.Run(failures);
         checks += LowBatteryAlertTests.Run(failures);
         checks += BatteryJournalTests.Run(failures);
+        checks += DashboardStateTests.Run(failures);
         if (NativeBattery.NormalizeAddress("aa:bb:cc:dd:ee:ff") != "AABBCCDDEEFF") failures.Add("Bluetooth address normalization");
         var historical = new Peripheral("test", "test", false, 75, "Windows");
         if (historical.CanShow || !historical.State.Contains("上次")) failures.Add("Stale readings are marked historical");

@@ -11,8 +11,8 @@ internal static class UpdateServiceTests
         void Check(bool condition, string name) { count++; if (!condition) failures.Add(name); }
         const string newer = """
             {"tag_name":"v0.2.0","draft":false,"prerelease":false,
-             "html_url":"https://github.com/echoinzephyr/PeriRing/releases/tag/v0.2.0",
-             "assets":[{"name":"PeriRing-v0.2.0-win-x64.zip","browser_download_url":"https://github.com/echoinzephyr/PeriRing/releases/download/v0.2.0/PeriRing-v0.2.0-win-x64.zip"}]}
+             "html_url":"https://github.com/Wujilun06/PeriPulse/releases/tag/v0.2.0",
+             "assets":[{"name":"PeriRing-v0.2.0-win-x64.zip","browser_download_url":"https://github.com/Wujilun06/PeriPulse/releases/download/v0.2.0/PeriRing-v0.2.0-win-x64.zip"}]}
             """;
         Check(UpdateService.Parse(newer, new(0, 1, 0)).Available, "Update checker detects newer release");
         Check(!UpdateService.Parse(newer, new(0, 2, 0, 0)).Available, "Three/four-part equal versions compare equally");
@@ -24,6 +24,8 @@ internal static class UpdateServiceTests
         Check(UpdateService.Parse(newer.Replace("/download/v0.2.0/", "/download/v0.1.0/"), new(0, 1, 0)).Download is null, "Asset URL must match the release tag");
         Check(UpdateService.Parse(newer.Replace("https://github.com/", "https://example.org/"), new(0, 1, 0)).Download is null,
             "External download URL is rejected");
+        Check(UpdateService.Parse(newer.Replace("Wujilun06/PeriPulse", "echoinzephyr/PeriRing"), new(0, 1, 0)).Download is null,
+            "An upstream PeriRing asset cannot replace the downstream app");
         Check(!UpdateService.Parse(newer.Replace("\"draft\":false", "\"draft\":true"), new(0, 1, 0)).Available, "Draft release is not an update");
         Check(!UpdateService.Parse(newer.Replace("\"prerelease\":false", "\"prerelease\":true"), new(0, 1, 0)).Available, "Prerelease is not a stable update");
         Check(!UpdateService.Parse(newer.Replace("\"v0.2.0\"", "\"latest\""), new(0, 1, 0)).Success, "Malformed version gives a useful error");
@@ -39,7 +41,7 @@ internal static class UpdateServiceTests
         bool correctRequest = false;
         using var ok = new HttpClient(new StubHandler(request =>
         {
-            correctRequest = request.Method == HttpMethod.Get && request.RequestUri?.AbsoluteUri == "https://api.github.com/repos/echoinzephyr/PeriRing/releases/latest"
+            correctRequest = request.Method == HttpMethod.Get && request.RequestUri?.AbsoluteUri == "https://api.github.com/repos/Wujilun06/PeriPulse/releases/latest"
                 && request.Headers.UserAgent.ToString().StartsWith("PeriRing/") && request.Headers.Authorization is null;
             return new(HttpStatusCode.OK) { Content = new StringContent(newer) };
         }));
@@ -49,11 +51,11 @@ internal static class UpdateServiceTests
         string manifestHash = new string('d', 64);
         string withDelta = $$"""
             {"tag_name":"v0.2.0","draft":false,"prerelease":false,
-             "html_url":"https://github.com/echoinzephyr/PeriRing/releases/tag/v0.2.0",
+             "html_url":"https://github.com/Wujilun06/PeriPulse/releases/tag/v0.2.0",
              "assets":[
-               {"name":"PeriRing-v0.2.0-win-x64.zip","size":10000,"digest":"sha256:{{new string('a', 64)}}","browser_download_url":"https://github.com/echoinzephyr/PeriRing/releases/download/v0.2.0/PeriRing-v0.2.0-win-x64.zip"},
-               {"name":"PeriRing-v0.2.0-app-win-x64.zip","size":500,"digest":"sha256:{{appHash}}","browser_download_url":"https://github.com/echoinzephyr/PeriRing/releases/download/v0.2.0/PeriRing-v0.2.0-app-win-x64.zip"},
-               {"name":"PeriRing-v0.2.0-manifest.json","size":200,"digest":"sha256:{{manifestHash}}","browser_download_url":"https://github.com/echoinzephyr/PeriRing/releases/download/v0.2.0/PeriRing-v0.2.0-manifest.json"}
+               {"name":"PeriRing-v0.2.0-win-x64.zip","size":10000,"digest":"sha256:{{new string('a', 64)}}","browser_download_url":"https://github.com/Wujilun06/PeriPulse/releases/download/v0.2.0/PeriRing-v0.2.0-win-x64.zip"},
+               {"name":"PeriRing-v0.2.0-app-win-x64.zip","size":500,"digest":"sha256:{{appHash}}","browser_download_url":"https://github.com/Wujilun06/PeriPulse/releases/download/v0.2.0/PeriRing-v0.2.0-app-win-x64.zip"},
+               {"name":"PeriRing-v0.2.0-manifest.json","size":200,"digest":"sha256:{{manifestHash}}","browser_download_url":"https://github.com/Wujilun06/PeriPulse/releases/download/v0.2.0/PeriRing-v0.2.0-manifest.json"}
              ]}
             """;
         Check(UpdateService.Parse(withDelta, new(0, 1, 0)) is { Size: 10000, AppSize: 500, ManifestSize: 200 } deltaParsed
@@ -65,27 +67,27 @@ internal static class UpdateServiceTests
             string uri = request.RequestUri?.AbsoluteUri ?? "";
             if (uri.StartsWith("https://api.github.com/", StringComparison.Ordinal))
                 return new(HttpStatusCode.Forbidden);
-            if (uri == "https://github.com/echoinzephyr/PeriRing/releases/latest")
+            if (uri == "https://github.com/Wujilun06/PeriPulse/releases/latest")
             {
                 var redirect = new HttpResponseMessage(HttpStatusCode.Found);
-                redirect.Headers.Location = new Uri("https://github.com/echoinzephyr/PeriRing/releases/tag/v0.2.0");
+                redirect.Headers.Location = new Uri("https://github.com/Wujilun06/PeriPulse/releases/tag/v0.2.0");
                 return redirect;
             }
-            if (uri == "https://github.com/echoinzephyr/PeriRing/releases/download/v0.2.0/PeriRing-v0.2.0-SHA256.txt")
+            if (uri == "https://github.com/Wujilun06/PeriPulse/releases/download/v0.2.0/PeriRing-v0.2.0-SHA256.txt")
                 return new(HttpStatusCode.OK) { Content = new StringContent($"{fallbackHash}  PeriRing-v0.2.0-win-x64.zip\n{appHash}  PeriRing-v0.2.0-app-win-x64.zip\n{manifestHash}  PeriRing-v0.2.0-manifest.json\n") };
-            if (request.Method == HttpMethod.Head && uri == "https://github.com/echoinzephyr/PeriRing/releases/download/v0.2.0/PeriRing-v0.2.0-win-x64.zip")
+            if (request.Method == HttpMethod.Head && uri == "https://github.com/Wujilun06/PeriPulse/releases/download/v0.2.0/PeriRing-v0.2.0-win-x64.zip")
             {
                 var head = new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent([]) };
                 head.Content.Headers.ContentLength = 987654;
                 return head;
             }
-            if (request.Method == HttpMethod.Head && uri == "https://github.com/echoinzephyr/PeriRing/releases/download/v0.2.0/PeriRing-v0.2.0-app-win-x64.zip")
+            if (request.Method == HttpMethod.Head && uri == "https://github.com/Wujilun06/PeriPulse/releases/download/v0.2.0/PeriRing-v0.2.0-app-win-x64.zip")
             {
                 var head = new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent([]) };
                 head.Content.Headers.ContentLength = 12345;
                 return head;
             }
-            if (request.Method == HttpMethod.Head && uri == "https://github.com/echoinzephyr/PeriRing/releases/download/v0.2.0/PeriRing-v0.2.0-manifest.json")
+            if (request.Method == HttpMethod.Head && uri == "https://github.com/Wujilun06/PeriPulse/releases/download/v0.2.0/PeriRing-v0.2.0-manifest.json")
             {
                 var head = new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent([]) };
                 head.Content.Headers.ContentLength = 456;
@@ -96,7 +98,7 @@ internal static class UpdateServiceTests
         var fallbackResult = UpdateService.CheckAsync(CancellationToken.None, fallbackClient, new(0, 1, 0)).GetAwaiter().GetResult();
         Check(fallbackResult is { Success: true, Available: true, LatestVersion: "0.2.0", Size: 987654, AppSize: 12345, ManifestSize: 456 }
             && fallbackResult.Sha256 == fallbackHash && fallbackResult.AppSha256 == appHash && fallbackResult.ManifestSha256 == manifestHash
-            && fallbackResult.Download?.AbsoluteUri == "https://github.com/echoinzephyr/PeriRing/releases/download/v0.2.0/PeriRing-v0.2.0-win-x64.zip",
+            && fallbackResult.Download?.AbsoluteUri == "https://github.com/Wujilun06/PeriPulse/releases/download/v0.2.0/PeriRing-v0.2.0-win-x64.zip",
             "API rate limit falls back to public release redirect, SHA256 file and HEAD size");
         Check(UpdateService.ParseSha256File($"{fallbackHash}  other.zip", "PeriRing-v0.2.0-win-x64.zip") is null,
             "SHA256 fallback rejects mismatched asset filenames");

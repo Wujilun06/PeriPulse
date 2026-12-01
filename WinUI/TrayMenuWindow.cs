@@ -39,6 +39,7 @@ internal sealed class TrayMenuWindow : Window
         Activate();
         NativeWindow.Show(hwnd);
         menu = new MenuFlyout { ShouldConstrainToRootBounds = false };
+        menu.Items.Add(Item("打开主面板", "\uE8A7", controller.ShowDashboard));
         menu.Items.Add(Item("刷新电量", "\uE72C", controller.Refresh));
         var devices = new MenuFlyoutSubItem { Text = "显示的设备", Icon = new FontIcon { Glyph = "\uE772" } };
         foreach (var d in controller.ManagedDevices)

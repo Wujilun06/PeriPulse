@@ -8,37 +8,39 @@ internal sealed record ConcentricRingLayer(int DeviceIndex, bool IsCenterDot, fl
 
 internal static class ConcentricRing
 {
-    public static List<ConcentricRingLayer> Layout(IReadOnlyList<Peripheral> devices, int lowThreshold = Preferences.DefaultLowBatteryThreshold)
+    public static List<ConcentricRingLayer> Layout(IReadOnlyList<Peripheral> devices, int lowThreshold = Preferences.DefaultLowBatteryThreshold,
+        Func<Peripheral, int>? thresholdFor = null)
     {
+        int Threshold(Peripheral device) => thresholdFor?.Invoke(device) ?? lowThreshold;
+        ConcentricRingLayer Ring(int index, float radius, float stroke)
+        {
+            var device = devices[index];
+            return new(index, false, radius, stroke, device.GaugeValue, Threshold(device), Charging: device.Connected && device.Charging);
+        }
         int count = devices.Count;
         if (count == 0) return [];
         if (count == 1)
-            return [new(0, false, 12.6f, 4.4f, devices[0].GaugeValue, lowThreshold, Charging: devices[0].Connected && devices[0].Charging)];
+            return [Ring(0, 12.6f, 4.4f)];
         if (count == 2)
             return
             [
-                new(0, false, 13.2f, 3.8f, devices[0].GaugeValue, lowThreshold, Charging: devices[0].Connected && devices[0].Charging),
-                new(1, false, 5.8f, 3.8f, devices[1].GaugeValue, lowThreshold, Charging: devices[1].Connected && devices[1].Charging)
+                Ring(0, 13.2f, 3.8f), Ring(1, 5.8f, 3.8f)
             ];
         if (count == 3)
             return
             [
-                new(0, false, 13.8f, 2.9f, devices[0].GaugeValue, lowThreshold, Charging: devices[0].Connected && devices[0].Charging),
-                new(1, false, 8.8f, 2.9f, devices[1].GaugeValue, lowThreshold, Charging: devices[1].Connected && devices[1].Charging),
-                new(2, false, 3.8f, 2.9f, devices[2].GaugeValue, lowThreshold, Charging: devices[2].Connected && devices[2].Charging)
+                Ring(0, 13.8f, 2.9f), Ring(1, 8.8f, 2.9f), Ring(2, 3.8f, 2.9f)
             ];
 
         // 4+ devices: top 3 priority devices get outer/middle/inner rings; overflow devices share the center dot.
         var overflow = devices.Skip(3).ToArray();
         int? minOverflow = overflow.Select(d => d.GaugeValue).Where(v => v.HasValue).Min();
-        bool anyOverflowLow = overflow.Any(d => !(d.Connected && d.Charging) && d.GaugeValue is int value && value <= lowThreshold);
+        bool anyOverflowLow = overflow.Any(d => !(d.Connected && d.Charging) && d.GaugeValue is int value && value <= Threshold(d));
         bool anyOverflowCharging = !anyOverflowLow && overflow.Any(d => d.Connected && d.Charging);
         return
         [
-            new(0, false, 13.8f, 2.6f, devices[0].GaugeValue, lowThreshold, Charging: devices[0].Connected && devices[0].Charging),
-            new(1, false, 9.2f, 2.6f, devices[1].GaugeValue, lowThreshold, Charging: devices[1].Connected && devices[1].Charging),
-            new(2, false, 4.8f, 2.6f, devices[2].GaugeValue, lowThreshold, Charging: devices[2].Connected && devices[2].Charging),
-            new(3, true, 1.6f, 0f, minOverflow, lowThreshold, anyOverflowLow, anyOverflowCharging)
+            Ring(0, 13.8f, 2.6f), Ring(1, 9.2f, 2.6f), Ring(2, 4.8f, 2.6f),
+            new(3, true, 1.6f, 0f, minOverflow, thresholdFor is null ? lowThreshold : -1, anyOverflowLow, anyOverflowCharging)
         ];
     }
 }

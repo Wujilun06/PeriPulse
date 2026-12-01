@@ -20,22 +20,30 @@ internal static class LowBatteryAlertTests
         alerts.Observe([mouse], true, Send);
         alerts.Observe([mouse], true, Send);
         Check(attempts == 2, "A rejected notification can retry, while an accepted one is sent once");
-        alerts.Observe([mouse with { VendorDisplay = 25 }], true, Send);
+        alerts.Observe([mouse with { VendorDisplay = 24 }], true, Send);
         alerts.Observe([mouse], true, Send);
-        Check(attempts == 2, "Exactly 25 percent does not reset the alert");
-        alerts.Observe([mouse with { VendorDisplay = 26 }], false, Send);
+        Check(attempts == 2, "Four points above the threshold does not reset the alert");
+        alerts.Observe([mouse with { VendorDisplay = 25 }], false, Send);
         alerts.Observe([mouse, mouse with { Id = "other" }], true, Send);
         Check(attempts == 4, "A fresh recovery rearms the alert and device identities are independent");
         alerts.Observe([mouse with { VendorDisplay = 35 }], true, Send, 35);
-        alerts.Observe([mouse with { VendorDisplay = 40 }], true, Send, 35);
+        alerts.Observe([mouse with { VendorDisplay = 39 }], true, Send, 35);
         alerts.Observe([mouse with { VendorDisplay = 35 }], true, Send, 35);
         Check(attempts == 5, "Changed threshold applies to the next scan and includes its exact boundary");
-        alerts.Observe([mouse with { VendorDisplay = 41 }], true, Send, 35);
+        alerts.Observe([mouse with { VendorDisplay = 40 }], true, Send, 35);
         alerts.Observe([mouse with { VendorDisplay = 35 }], true, Send, 35);
         Check(attempts == 6, "A configured threshold rearms only after five additional points");
         Check(SegmentedRing.Layout([mouse with { VendorDisplay = 35 }], 35)[0].Low
             && !SegmentedRing.Layout([mouse with { VendorDisplay = 35 }], 30)[0].Low,
             "Ring follows the configured threshold and displayed value");
+        var independent = new LowBatteryAlerts();
+        var other = mouse with { Id = "other", VendorDisplay = 18 };
+        var raised = mouse with { VendorDisplay = 30 };
+        var changes = new List<string>();
+        bool Collect(Peripheral device) { changes.Add(device.Id); return true; }
+        independent.Observe([other, raised], true, Collect);
+        independent.Observe([other, raised], true, Collect, deviceThreshold: device => device.Id == raised.Id ? 30 : 20);
+        Check(changes.SequenceEqual(new[] { "other", "mouse" }), "Changing one device threshold leaves another device's low interval intact");
         return checks;
     }
 }

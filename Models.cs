@@ -26,6 +26,13 @@ internal sealed class Preferences
     internal static readonly int[] LowBatteryThresholds = [10, 15, 20, 25, 30, 35, 40, 45, 50];
     internal static readonly string[] TrayIconStyles = ["Segmented", "Concentric", "DotRing"];
     public HashSet<string> HiddenDevices { get; set; } = [];
+    public HashSet<string> DashboardHiddenDevices { get; set; } = [];
+    public Dictionary<string, bool>? DeviceAlertOverrides { get; set; }
+    public Dictionary<string, int> DeviceAlertThresholds { get; set; } = new(StringComparer.Ordinal);
+    public bool ShowDashboardOnLaunch { get; set; } = true;
+    public bool ExitOnDashboardClose { get; set; }
+    public bool ShowTrayHover { get; set; } = true;
+    public bool EnableTrayIcon { get; set; } = true;
     public bool LowBatteryAlerts { get; set; } = true;
     public int LowBatteryThreshold { get; set; } = DefaultLowBatteryThreshold;
     public Dictionary<string, string> DeviceAliases { get; set; } = new(StringComparer.Ordinal);
@@ -65,6 +72,13 @@ internal sealed class Preferences
     {
         var result = JsonSerializer.Deserialize<Preferences>(json) ?? new();
         result.HiddenDevices ??= [];
+        result.DashboardHiddenDevices ??= [];
+        result.DeviceAlertOverrides ??= result.HiddenDevices.Where(id => !string.IsNullOrWhiteSpace(id))
+            .ToDictionary(id => id, _ => false, StringComparer.Ordinal);
+        result.DeviceAlertThresholds = (result.DeviceAlertThresholds ?? [])
+            .Where(entry => entry.Value is >= 10 and <= 50)
+            .ToDictionary(entry => entry.Key, entry => entry.Value, StringComparer.Ordinal);
+        if (!result.EnableTrayIcon) result.ShowDashboardOnLaunch = true;
         result.DeviceAliases = (result.DeviceAliases ?? []).Where(entry => !string.IsNullOrWhiteSpace(entry.Key) && Peripheral.SupportsAlias(entry.Key))
             .Select(entry => (entry.Key, Alias: NormalizeAlias(entry.Value)))
             .Where(entry => entry.Alias is not null).ToDictionary(entry => entry.Key, entry => entry.Alias!, StringComparer.Ordinal);
@@ -129,7 +143,19 @@ internal sealed class Preferences
         return ids;
     }
 
-    public bool IsLow(int? level) => level is int value && value <= LowBatteryThreshold;
+    public bool DeviceAlertsEnabled(string id) => DeviceAlertOverrides?.GetValueOrDefault(id, true) ?? true;
+    public int LowBatteryThresholdFor(string id) => DeviceAlertThresholds.GetValueOrDefault(id, LowBatteryThreshold);
+    public int CurrentBatteryThreshold(Peripheral device) => device.Connected && !device.IsCached && device.DisplayBattery.HasValue
+        ? LowBatteryThresholdFor(device.Id) : -1;
+    public bool IsCurrentLow(Peripheral device) => !device.Charging && device.DisplayBattery is int level
+        && level <= CurrentBatteryThreshold(device);
+
+    public void SetDeviceAlertsEnabled(string id, bool enabled)
+    {
+        DeviceAlertOverrides ??= new(StringComparer.Ordinal);
+        if (enabled) DeviceAlertOverrides.Remove(id);
+        else DeviceAlertOverrides[id] = false;
+    }
 
     public List<Peripheral> Present(IEnumerable<Peripheral> devices) => devices
         .GroupBy(d => ResolveCanonicalId(d.Id), StringComparer.Ordinal)
@@ -156,6 +182,7 @@ internal sealed class Preferences
 
     public void Save()
     {
+        DeviceAlertOverrides ??= new(StringComparer.Ordinal);
         Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
         var temp = FilePath + ".tmp";
         File.WriteAllText(temp, JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true }));

@@ -11,6 +11,7 @@ diagnostics.json
 diagnostics-export.txt
 self-test.json
 ui-self-test.json
+dashboard-self-test.json
 update-check.json
 *-error.txt
 ui-startup.log

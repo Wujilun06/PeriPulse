@@ -108,6 +108,7 @@ public sealed partial class BatteryApplication : Application
             DebugService.Log("startup", "controller-ready");
             if (args.Contains("--ui-self-test")) VerifyAndExit();
             else if (args.Contains("--capture-ui")) CaptureAndExit();
+            else if (args.Contains("--ui-preview")) controller.ShowDashboard();
         }
         catch (Exception ex)
         {

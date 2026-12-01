@@ -64,7 +64,7 @@ internal sealed partial class FlyoutWindow
 
     private Border DeviceCard(Peripheral d)
     {
-        bool isLow = d.IsPresent && controller.Preferences.IsLow(d.GaugeValue);
+        bool isLow = controller.Preferences.IsCurrentLow(d);
         bool isCharging = d.Connected && d.Charging;
         var container = new Grid { ColumnSpacing = 4 };
         container.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });

@@ -129,7 +129,7 @@ internal static class NativeWindow
     }
     [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")] private static extern IntPtr GetWindowLongPtrW(IntPtr hwnd, int index);
     [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW")] private static extern IntPtr SetWindowLongPtrW(IntPtr hwnd, int index, IntPtr value);
-    public static void Position(AppWindow window, IntPtr hwnd, double width, double height)
+    public static void Position(AppWindow window, IntPtr hwnd, double width, double height, bool centered = false)
     {
         GetCursorPos(out var cursor);
         var info = new MonitorInfo { Size = Marshal.SizeOf<MonitorInfo>() };
@@ -137,6 +137,13 @@ internal static class NativeWindow
         double scale = Math.Max(1, GetDpiForWindow(hwnd) / 96d);
         int w = Math.Min((int)(width * scale), info.Work.Right - info.Work.Left - 24);
         int h = Math.Min((int)(height * scale), info.Work.Bottom - info.Work.Top - 24);
+        if (centered)
+        {
+            int centerX = (info.Work.Left + info.Work.Right - w) / 2;
+            int centerY = (info.Work.Top + info.Work.Bottom - h) / 2;
+            window.MoveAndResize(new Windows.Graphics.RectInt32(centerX, centerY, w, h));
+            return;
+        }
         int x = info.Work.Right - w - 12;
         int y = info.Work.Bottom - h - 12;
         bool atTaskbar = cursor.Y >= info.Work.Bottom || cursor.Y <= info.Work.Top || cursor.X >= info.Work.Right || cursor.X <= info.Work.Left;

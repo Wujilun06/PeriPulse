@@ -12,6 +12,7 @@ internal sealed class TrayController : IDisposable
     public DateTimeOffset? Updated { get; private set; }
     public bool Refreshing { get; private set; }
     public string? Error { get; private set; }
+    public bool ScanFailed { get; private set; }
     public bool CheckingUpdates { get; private set; }
     public bool InstallingUpdate { get; private set; }
     public UpdateResult? Update { get; private set; }
@@ -36,6 +37,7 @@ internal sealed class TrayController : IDisposable
     private readonly EventWaitHandle? showEvent;
     private readonly RegisteredWaitHandle? showWait;
     private readonly FlyoutWindow window;
+    private FlyoutWindow? dashboard;
     private readonly TrayMenuWindow menuWindow;
     private readonly HoverWindow hoverWindow;
     private readonly DispatcherQueueTimer hoverDelay;
@@ -44,6 +46,7 @@ internal sealed class TrayController : IDisposable
     private bool quitting;
     private bool sessionLocked;
     private readonly bool preview;
+    public bool IsPreview => preview;
 
     public TrayController(bool show, bool preview)
     {
@@ -57,7 +60,7 @@ internal sealed class TrayController : IDisposable
         hoverWindow = new HoverWindow();
         notifications = new(() => dispatcher.TryEnqueue(() =>
         {
-            if (!quitting) { HideHover(); window.ShowDevices(); window.ShowFlyout(); }
+            if (!quitting) ShowDashboard();
         }));
         DebugService.Log("startup", "hover-ready");
         hoverDelay = dispatcher.CreateTimer();
@@ -83,7 +86,7 @@ internal sealed class TrayController : IDisposable
             _ => TrayIcon.CreateCombined([], size: trayIconSize)
         };
         manager.Text = "";
-        manager.Visible = true;
+        manager.Visible = Preferences.EnableTrayIcon;
         DebugService.Log("startup", "tray-ready");
         manager.MouseClick += (_, e) => dispatcher.TryEnqueue(() =>
         {
@@ -95,7 +98,7 @@ internal sealed class TrayController : IDisposable
         if (!preview)
         {
             showEvent = new(false, EventResetMode.AutoReset, "Local\\BatteryDisplay.ShowWindow");
-            showWait = ThreadPool.RegisterWaitForSingleObject(showEvent, (_, _) => dispatcher.TryEnqueue(window.ShowFlyout), null, Timeout.Infinite, false);
+            showWait = ThreadPool.RegisterWaitForSingleObject(showEvent, (_, _) => dispatcher.TryEnqueue(ShowDashboard), null, Timeout.Infinite, false);
         }
         timer = dispatcher.CreateTimer();
         timer.Interval = TimeSpan.FromSeconds(Preferences.RefreshSeconds);
@@ -116,7 +119,7 @@ internal sealed class TrayController : IDisposable
         updateTimer.Interval = TimeSpan.FromSeconds(15);
         updateTimer.Tick += (_, _) =>
         {
-            if (DateTimeOffset.Now - lastCleanup > TimeSpan.FromHours(1))
+            if (!preview && DateTimeOffset.Now - lastCleanup > TimeSpan.FromHours(1))
             {
                 lastCleanup = DateTimeOffset.Now;
                 _ = Task.Run(CacheMaintenance.Run);
@@ -130,11 +133,13 @@ internal sealed class TrayController : IDisposable
         SystemEvents.SessionSwitch += SessionSwitched;
         if (preview)
         {
-            Devices = [new("preview-mouse", "MCHOSE AX5 V2", true, 75, "迈从接收器", "2.4G", VendorDisplay: 80),
-                new("preview-pad", "Xbox 无线手柄", true, 62, "Windows 手柄接口", "无线"),
-                new("preview-headset", "蓝牙耳机", true, 38, "Windows 上报", "蓝牙"),
-                new("preview-off", "RK61 键盘", false, 80, "Windows 上报")];
             Updated = DateTimeOffset.Now;
+            Devices = [new("preview-mouse", "MCHOSE AX5 V2", true, 75, "迈从接收器", "2.4G", VendorDisplay: 80, BatteryUpdatedAt: Updated),
+                new("preview-pad", "Xbox 无线手柄", true, 62, "Windows 手柄接口", "无线", BatteryUpdatedAt: Updated),
+                new("preview-headset", "蓝牙耳机", true, 18, "Windows 上报", "蓝牙", BatteryUpdatedAt: Updated),
+                new("preview-off", "RK61 键盘", false, 80, "Windows 上报", BatteryUpdatedAt: Updated.Value.AddMinutes(-30)),
+                new("preview-headset-unknown", "REDMI Buds 耳机", true, null, "", "蓝牙"),
+                new("preview-keyboard", "MCHOSE G87 键盘", true, 92, "迈从键盘电量", "2.4G", BatteryUpdatedAt: Updated)];
             var demo = Devices[0];
             journal.Observe([demo with { Battery = 100, VendorDisplay = 100, Charging = true }], Updated.Value.AddDays(-2));
             journal.Observe([demo with { Battery = 96, VendorDisplay = 100 }], Updated.Value.AddMinutes(-115));
@@ -145,7 +150,8 @@ internal sealed class TrayController : IDisposable
             journal.Observe([demo], Updated.Value);
         }
         if (!preview) notifications.Register();
-        if (show || !preview && notifications.WasActivated()) window.ShowFlyout();
+        if (preview && show) window.ShowFlyout();
+        else if (!preview && (show || Preferences.ShowDashboardOnLaunch || notifications.WasActivated())) ShowDashboard();
         else if (!preview) dispatcher.TryEnqueue(Refresh);
     }
     private void PowerChanged(object sender, PowerModeChangedEventArgs e)
@@ -205,7 +211,7 @@ internal sealed class TrayController : IDisposable
     public List<BatteryJournalDevice> JournalDevices => journal.Read(DateTimeOffset.Now);
     private void ArmHover()
     {
-        if (menuWindow.IsOpen || window.IsFlyoutVisible) return;
+        if (!Preferences.ShowTrayHover || menuWindow.IsOpen || window.IsFlyoutVisible) return;
         if (!Updated.HasValue || (DateTimeOffset.Now - Updated.Value).TotalSeconds > 10) Refresh();
         if (manager.Text.Length > 0) return;
         var cursor = NativeWindow.CursorPosition();
@@ -229,7 +235,7 @@ internal sealed class TrayController : IDisposable
     {
         if (Refreshing || quitting || preview) return;
         Refreshing = true;
-        window.UpdateView();
+        UpdateViews();
         try
         {
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
@@ -247,19 +253,27 @@ internal sealed class TrayController : IDisposable
             if (added) Preferences.Save();
             Updated = now;
             Error = null;
+            ScanFailed = false;
         }
-        catch (OperationCanceledException) { journal.BreakContinuity(); if (!quitting) Error = "读取超时，稍后可重试"; }
-        catch (Exception ex) { journal.BreakContinuity(); if (!quitting) Error = ex.Message; }
+        catch (OperationCanceledException) { RecordScanFailure("读取超时，稍后可重试"); }
+        catch (Exception ex) { RecordScanFailure(ex.Message); }
         finally
         {
             Refreshing = false;
             if (!quitting)
             {
                 UpdateIcons();
-                window.UpdateView();
+                UpdateViews();
                 if (Error is null) CheckLowBattery();
             }
         }
+    }
+    private void RecordScanFailure(string error)
+    {
+        journal.BreakContinuity();
+        if (quitting) return;
+        Error = error;
+        ScanFailed = true;
     }
     private void UpdateIcons()
     {
@@ -269,36 +283,53 @@ internal sealed class TrayController : IDisposable
         taskbarLight = TrayIcon.IsTaskbarLight();
         manager.Icon = Preferences.EffectiveTrayIconStyle switch
         {
-            "Concentric" => TrayIcon.CreateConcentric(devices, Error is not null, trayIconSize, Preferences.LowBatteryThreshold, Preferences.ConcentricColorRings),
-            "DotRing" => TrayIcon.CreateDotRing(devices, Error is not null, trayIconSize, Preferences.LowBatteryThreshold),
-            _ => TrayIcon.CreateCombined(devices, Error is not null, trayIconSize, Preferences.LowBatteryThreshold)
+            "Concentric" => TrayIcon.CreateConcentric(devices, Error is not null, trayIconSize, Preferences.LowBatteryThreshold,
+                Preferences.ConcentricColorRings, thresholdFor: Preferences.CurrentBatteryThreshold),
+            "DotRing" => TrayIcon.CreateDotRing(devices, Error is not null, trayIconSize, thresholdFor: Preferences.CurrentBatteryThreshold),
+            _ => TrayIcon.CreateCombined(devices, Error is not null, trayIconSize, thresholdFor: Preferences.CurrentBatteryThreshold)
         };
         old?.Dispose();
         // Always use the Fluent WinUI hover card instead of the legacy system tooltip.
         manager.Text = "";
-        manager.Visible = true;
+        manager.Visible = Preferences.EnableTrayIcon;
         if (hoverWindow.IsVisible) hoverWindow.ShowValues(devices, Preferences);
     }
-    private void CheckLowBattery() => lowBatteryAlerts.Observe(PresentedDevices, Preferences.LowBatteryAlerts, device =>
-        !Preferences.HiddenDevices.Contains(device.Id) && notifications.Send("外设电量偏低", $"{device.DisplayName}：{device.Level}", DebugService.Key(device.Id)).Id != 0,
-        Preferences.LowBatteryThreshold);
+    private void CheckLowBattery() => lowBatteryAlerts.Observe(PresentedDevices.Where(device => device.DisplayBattery.HasValue),
+        Preferences.LowBatteryAlerts, device =>
+            Preferences.DeviceAlertsEnabled(device.Id)
+            && notifications.Send("外设电量偏低", $"{device.DisplayName}：{device.Level}", DebugService.Key(device.Id)).Id != 0,
+        Preferences.LowBatteryThreshold, device => Preferences.LowBatteryThresholdFor(device.Id));
+
+    public void SetDeviceAlertsEnabled(string id, bool enabled)
+    {
+        Preferences.SetDeviceAlertsEnabled(id, enabled);
+        Save();
+    }
+
+    public void SetDeviceAlertThreshold(string id, int? threshold)
+    {
+        if (threshold is int value) Preferences.DeviceAlertThresholds[id] = Math.Clamp(value, 10, 50);
+        else Preferences.DeviceAlertThresholds.Remove(id);
+        Save();
+    }
+
+    public void ToggleDashboardDevice(string id, bool visible)
+    {
+        if (visible) Preferences.DashboardHiddenDevices.Remove(id);
+        else Preferences.DashboardHiddenDevices.Add(id);
+        Save();
+    }
 
     public void SetLowBatteryAlerts(bool enabled)
     {
         Preferences.LowBatteryAlerts = enabled;
         Save();
-        if (!enabled || preview) return;
-        if (Updated.HasValue && Error is null) CheckLowBattery();
-        else Refresh();
     }
 
     public void SetLowBatteryThreshold(int threshold)
     {
         Preferences.LowBatteryThreshold = threshold;
         Save();
-        if (!Preferences.LowBatteryAlerts || preview) return;
-        if (Updated.HasValue && Error is null) CheckLowBattery();
-        else Refresh();
     }
 
     public bool SetDeviceAlias(string id, string? alias)
@@ -314,7 +345,7 @@ internal sealed class TrayController : IDisposable
             return false;
         }
         UpdateIcons();
-        window.UpdateView();
+        UpdateViews();
         return true;
     }
 
@@ -362,7 +393,7 @@ internal sealed class TrayController : IDisposable
             return false;
         }
         UpdateIcons();
-        window.UpdateView();
+        UpdateViews();
         return true;
     }
 
@@ -378,14 +409,14 @@ internal sealed class TrayController : IDisposable
             return false;
         }
         UpdateIcons();
-        window.UpdateView();
+        UpdateViews();
         return true;
     }
 
     public string TestBatteryNotification()
     {
         if (preview) return "预览模式不发送系统通知。";
-        return notifications.Send("环电 · 通知测试", "这是一条测试通知，不代表任何设备的实际电量。", "test").Error
+        return notifications.Send(AppBrand.Name + " · 通知测试", "这是一条测试通知，不代表任何设备的实际电量。", "test").Error
             ?? "Windows 已接收测试通知。若没看到横幅，请查看通知中心。";
     }
     public void ToggleDevice(string id, bool visible)
@@ -407,14 +438,23 @@ internal sealed class TrayController : IDisposable
         (ids[index], ids[target]) = (ids[target], ids[index]);
         SetOrder(ids);
     }
-    public void ShowSettings() { HideHover(); window.ShowSettings(); window.ShowFlyout(); }
-    public void ShowSupport() { HideHover(); window.ShowSupport(); window.ShowFlyout(); }
-    public void ShowDeviceManagement() { HideHover(); window.ShowDeviceManagement(); window.ShowFlyout(); }
+    public void ShowDashboard() => OpenDashboard();
+    private void OpenDashboard(Action<FlyoutWindow>? navigate = null)
+    {
+        if (quitting) return;
+        HideHover();
+        window.DismissFlyout();
+        dashboard ??= new FlyoutWindow(this, dashboard: true);
+        navigate?.Invoke(dashboard);
+        dashboard.ShowFlyout();
+    }
+    public void ShowSettings() => OpenDashboard(view => view.ShowSettings());
+    public void ShowSupport() => OpenDashboard(view => view.ShowSupport());
+    public void ShowDeviceManagement() => OpenDashboard(view => view.ShowDeviceManagement());
     public void CheckForUpdates()
     {
-        HideHover();
-        window.ShowUpdates(); window.ShowFlyout();
-        RunUpdate(true);
+        OpenDashboard(view => view.ShowUpdates());
+        if (!preview) RunUpdate(true);
     }
     private void RunUpdate(bool manual) => _ = RunUpdateAsync(manual);
     private async Task RunUpdateAsync(bool manual)
@@ -430,7 +470,7 @@ internal sealed class TrayController : IDisposable
         UpdateStatus = "正在检查新版本…";
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
         updateCts = cts;
-        window.UpdateView();
+        UpdateViews();
         bool autoInstall = false;
         try
         {
@@ -459,7 +499,7 @@ internal sealed class TrayController : IDisposable
         {
             if (ReferenceEquals(updateCts, cts)) updateCts = null;
             CheckingUpdates = false;
-            if (!quitting) window.UpdateView();
+            if (!quitting) UpdateViews();
         }
         if (autoInstall && Update is { Success: true, Available: true } release && !quitting)
             await InstallUpdateAsync(release);
@@ -484,14 +524,14 @@ internal sealed class TrayController : IDisposable
         UpdateStatus = "正在准备下载更新…";
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
         updateCts = cts;
-        window.UpdateView();
+        UpdateViews();
         try
         {
-            var progress = new Progress<string>(message => { if (!quitting) { UpdateStatus = message; window.UpdateView(); } });
+            var progress = new Progress<string>(message => { if (!quitting) { UpdateStatus = message; UpdateViews(); } });
             var plan = await Task.Run(() => AutoUpdate.PrepareAsync(release, progress, cts.Token), cts.Token);
             if (quitting) return;
             UpdateStatus = "正在安装更新，将自动重新启动…";
-            window.UpdateView();
+            UpdateViews();
             AutoUpdate.Launch(plan);
             Quit();
         }
@@ -510,12 +550,13 @@ internal sealed class TrayController : IDisposable
         {
             if (ReferenceEquals(updateCts, cts)) updateCts = null;
             InstallingUpdate = false;
-            if (!quitting) window.UpdateView();
+            if (!quitting) UpdateViews();
         }
     }
     public void ExportDiagnostics() => _ = ExportDiagnosticsAsync();
     public async Task ExportDiagnosticsAsync()
     {
+        if (preview) return;
         try
         {
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
@@ -526,25 +567,32 @@ internal sealed class TrayController : IDisposable
             string zip = await Task.Run(() => DebugService.Export(report));
             System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", "/select,\"" + zip + "\"") { UseShellExecute = true });
         }
-        catch (Exception ex) { if (!quitting) { Error = "诊断导出失败：" + ex.Message; window.UpdateView(); } }
+        catch (Exception ex) { if (!quitting) { Error = "诊断导出失败：" + ex.Message; UpdateViews(); } }
     }
     public void ClearDiagnostics()
     {
+        if (preview) return;
         try
         {
             DebugService.Cleanup(true);
             manager.ShowBalloonTip(3000, AppBrand.Name, "已清理可回收的本地日志和诊断包。Debug 开启时会继续生成新日志。", Forms.ToolTipIcon.Info);
         }
-        catch (Exception ex) { Error = "清理失败：" + ex.Message; window.UpdateView(); }
+        catch (Exception ex) { Error = "清理失败：" + ex.Message; UpdateViews(); }
     }
     public void Save()
     {
-        try { Preferences.Save(); Error = null; }
+        try { Preferences.Save(); if (!ScanFailed) Error = null; }
         catch (Exception ex) { Error = "设置保存失败：" + ex.Message; }
         timer.Interval = TimeSpan.FromSeconds(Preferences.RefreshSeconds);
         DebugService.Enabled = Preferences.DebugMode;
+        if (!Preferences.EnableTrayIcon || !Preferences.ShowTrayHover) HideHover();
         UpdateIcons();
-        window.ApplySettings();
+        UpdateViews();
+    }
+    private void UpdateViews()
+    {
+        window.UpdateView();
+        dashboard?.UpdateView();
     }
     public static bool StartupEnabled()
     {
@@ -557,13 +605,14 @@ internal sealed class TrayController : IDisposable
     }
     public void SetStartup(bool enabled)
     {
+        if (preview) return;
         try
         {
             using var key = Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run");
             if (enabled) key.SetValue("BatteryDisplay", $"\"{Environment.ProcessPath}\"");
             else key.DeleteValue("BatteryDisplay", false);
         }
-        catch (Exception ex) { Error = "开机启动设置失败：" + ex.Message; }
+        catch (Exception ex) { Error = "开机启动设置失败：" + ex.Message; UpdateViews(); }
     }
     public void Quit() { Dispose(); Microsoft.UI.Xaml.Application.Current.Exit(); }
     public async Task CaptureAsync()
@@ -571,8 +620,20 @@ internal sealed class TrayController : IDisposable
         window.KeepOpenForCapture();
         if (!preview && (!Updated.HasValue || Refreshing)) await RefreshAsync();
         await window.CaptureViewsAsync(preview);
+        if (preview)
+        {
+            window.DismissFlyout();
+            dashboard ??= new FlyoutWindow(this, dashboard: true);
+            await dashboard.CaptureDashboardAsync();
+        }
     }
-    public Task RunInteractionChecksAsync() => window.RunInteractionChecksAsync();
+    public async Task RunInteractionChecksAsync()
+    {
+        await window.RunInteractionChecksAsync();
+        window.DismissFlyout();
+        dashboard ??= new FlyoutWindow(this, dashboard: true);
+        await dashboard.RunDashboardChecksAsync();
+    }
     public void Dispose()
     {
         if (quitting) return;
@@ -592,6 +653,11 @@ internal sealed class TrayController : IDisposable
         var managerImage = manager.Icon; manager.Dispose(); managerImage?.Dispose();
         window.AllowClose = true;
         window.Close();
+        if (dashboard is not null)
+        {
+            dashboard.AllowClose = true;
+            dashboard.Close();
+        }
         menuWindow.HideMenu(); menuWindow.Close();
         hoverWindow.Close();
         lifetime.Dispose();

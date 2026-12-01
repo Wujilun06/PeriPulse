@@ -57,7 +57,20 @@ internal sealed partial class FlyoutWindow
         var overview = new StackPanel { Spacing = 5 };
         overview.Children.Add(deviceDetailName);
         overview.Children.Add(deviceDetailStatus);
+        if (IsDashboard)
+        {
+            var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+            var refreshDevice = new Button { Content = "刷新所有设备" };
+            refreshDevice.Click += (_, _) => controller.Refresh();
+            actions.Children.Add(refreshDevice);
+            var diagnosis = new Button { Content = "诊断与关于" };
+            diagnosis.Click += (_, _) => ShowDiagnostics();
+            actions.Children.Add(diagnosis);
+            overview.Children.Add(actions);
+        }
         body.Children.Add(Card(overview));
+        deviceDetailHistory = new StackPanel { Spacing = 8 };
+        if (IsDashboard) body.Children.Add(deviceDetailHistory);
 
         if (Peripheral.SupportsAlias(id))
         {
@@ -76,8 +89,8 @@ internal sealed partial class FlyoutWindow
             }));
         }
 
-        deviceDetailHistory = new StackPanel { Spacing = 8 };
-        body.Children.Add(deviceDetailHistory);
+        if (IsDashboard) BuildDashboardDeviceControls(id);
+        else body.Children.Add(deviceDetailHistory);
         renderedHistory = null;
         UpdateDeviceDetail();
     }
@@ -160,9 +173,16 @@ internal sealed partial class FlyoutWindow
         var linkedSecondaries = controller.Preferences.LinkedIdsFor(id).Where(linkedId => linkedId != id).ToArray();
         string linkedNote = linkedSecondaries.Length > 0 ? $"\n已关联 {linkedSecondaries.Length} 个同设备连接" : "";
         deviceDetailStatus.Text = $"原始名称 · {original}\n{(transport.Length > 0 ? transport + " · " : "")}{state}{reading}{linkedNote}";
+        if (IsDashboard)
+        {
+            string source = string.IsNullOrWhiteSpace(current?.Source) ? "暂无可用来源" : current.Source;
+            if (controller.ScanFailed && current is not null)
+                deviceDetailStatus.Text = $"原始名称 · {original}\n{transport} · 扫描失败 · 上次状态\n{current.Level}{reading}{linkedNote}";
+            deviceDetailStatus.Text += $"\n读数来源 · {source}";
+        }
 
         bool preferVendor = controller.Preferences.PreferVendorDisplay;
-        int threshold = controller.Preferences.LowBatteryThreshold;
+        int threshold = IsDashboard ? controller.Preferences.LowBatteryThresholdFor(id) : controller.Preferences.LowBatteryThreshold;
         var revision = (samples.Length, samples.FirstOrDefault(), latest, preferVendor, historyWindow, threshold, linkedSecondaries.Length);
         if (renderedHistory == revision) return;
         renderedHistory = revision;
@@ -358,7 +378,7 @@ internal sealed partial class FlyoutWindow
         DateTimeOffset start = end - window;
         var samples = allSamples.Where(sample => sample.Time >= start).ToArray();
         var chart = new Grid { RowSpacing = 6, ColumnSpacing = 8 };
-        AutomationProperties.SetName(chart, "最近 7 天电量趋势图");
+        AutomationProperties.SetName(chart, window <= TimeSpan.FromDays(1) ? "最近 24 小时电量趋势图" : "最近 7 天电量趋势图");
         chart.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         chart.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         chart.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });

@@ -67,7 +67,7 @@ internal sealed class HoverWindow : Window
         {
             foreach (var d in devices)
             {
-                bool isLow = preferences.IsLow(d.GaugeValue);
+                bool isLow = preferences.IsCurrentLow(d);
                 bool isCharging = d.Connected && d.Charging;
                 var row = new Grid { ColumnSpacing = 10 };
                 row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });

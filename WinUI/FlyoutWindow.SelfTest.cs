@@ -32,22 +32,27 @@ internal sealed partial class FlyoutWindow
             }
             UpdateView();
             await Task.Delay(450);
-            var bitmap = new Microsoft.UI.Xaml.Media.Imaging.RenderTargetBitmap();
-            await bitmap.RenderAsync(root);
-            var buffer = await bitmap.GetPixelsAsync();
-            var pixels = new byte[buffer.Length];
-            using (var reader = Windows.Storage.Streams.DataReader.FromBuffer(buffer)) reader.ReadBytes(pixels);
-            using var stream = new Windows.Storage.Streams.InMemoryRandomAccessStream();
-            var encoder = await Windows.Graphics.Imaging.BitmapEncoder.CreateAsync(Windows.Graphics.Imaging.BitmapEncoder.PngEncoderId, stream);
-            encoder.SetPixelData(Windows.Graphics.Imaging.BitmapPixelFormat.Bgra8, Windows.Graphics.Imaging.BitmapAlphaMode.Premultiplied,
-                (uint)bitmap.PixelWidth, (uint)bitmap.PixelHeight, 96, 96, pixels);
-            await encoder.FlushAsync();
-            using var outputReader = new Windows.Storage.Streams.DataReader(stream.GetInputStreamAt(0));
-            await outputReader.LoadAsync((uint)stream.Size);
-            var png = new byte[(int)stream.Size];
-            outputReader.ReadBytes(png);
-            File.WriteAllBytes(Path.Combine(AppContext.BaseDirectory, $"winui-{view}.png"), png);
+            await SaveViewAsync(root, $"winui-{view}.png");
         }
+    }
+
+    private static async Task SaveViewAsync(UIElement view, string fileName)
+    {
+        var bitmap = new Microsoft.UI.Xaml.Media.Imaging.RenderTargetBitmap();
+        await bitmap.RenderAsync(view);
+        var buffer = await bitmap.GetPixelsAsync();
+        var pixels = new byte[buffer.Length];
+        using (var reader = Windows.Storage.Streams.DataReader.FromBuffer(buffer)) reader.ReadBytes(pixels);
+        using var stream = new Windows.Storage.Streams.InMemoryRandomAccessStream();
+        var encoder = await Windows.Graphics.Imaging.BitmapEncoder.CreateAsync(Windows.Graphics.Imaging.BitmapEncoder.PngEncoderId, stream);
+        encoder.SetPixelData(Windows.Graphics.Imaging.BitmapPixelFormat.Bgra8, Windows.Graphics.Imaging.BitmapAlphaMode.Premultiplied,
+            (uint)bitmap.PixelWidth, (uint)bitmap.PixelHeight, 96, 96, pixels);
+        await encoder.FlushAsync();
+        using var outputReader = new Windows.Storage.Streams.DataReader(stream.GetInputStreamAt(0));
+        await outputReader.LoadAsync((uint)stream.Size);
+        var png = new byte[(int)stream.Size];
+        outputReader.ReadBytes(png);
+        File.WriteAllBytes(Path.Combine(AppContext.BaseDirectory, fileName), png);
     }
 
     internal async Task RunInteractionChecksAsync()
@@ -137,7 +142,7 @@ internal sealed partial class FlyoutWindow
             ShowUpdates(); ShowFlyout();
             await Task.Delay(250);
             Check(BoundsUnchanged(), "Opening update page preserves the visible window position and size");
-            controller.ShowSettings(); controller.ShowDeviceManagement();
+            ShowSettings(); ShowDeviceManagement();
             await Task.Delay(250);
             Check(BoundsUnchanged(), "Navigation actions never reposition an already visible flyout");
             bool NoTranslation(FrameworkElement element)
@@ -254,7 +259,7 @@ internal sealed partial class FlyoutWindow
             Invoke(NamedButton("切换趋势图到24 小时"));
             await Task.Delay(100);
             Check(Descendants(root).OfType<TextBlock>().Any(t => t.Text == "最近 24 小时")
-                && Descendants(root).OfType<Grid>().Any(g => AutomationProperties.GetName(g) == "最近 7 天电量趋势图"),
+                && Descendants(root).OfType<Grid>().Any(g => AutomationProperties.GetName(g) == "最近 24 小时电量趋势图"),
                 "Device details trend chart supports switching to 24-hour window");
             Invoke(NamedButton("切换趋势图到7 天"));
             await Task.Delay(100);

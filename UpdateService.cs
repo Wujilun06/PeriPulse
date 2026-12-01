@@ -11,7 +11,7 @@ internal sealed record UpdateResult(bool Success, bool Available, string Message
 
 internal static class UpdateService
 {
-    public const string Repository = "https://github.com/echoinzephyr/PeriRing";
+    public const string Repository = "https://github.com/Wujilun06/PeriPulse";
     private static readonly HttpClient client = new() { Timeout = TimeSpan.FromSeconds(12) };
     public static Version CurrentVersion => Normalize(typeof(UpdateService).Assembly.GetName().Version ?? new Version(0, 1, 0));
     public static string CurrentLabel => CurrentVersion.ToString(3);
@@ -24,7 +24,7 @@ internal static class UpdateService
         {
             var http = transport ?? client;
             var currentVersion = current ?? CurrentVersion;
-            using var request = new HttpRequestMessage(HttpMethod.Get, "https://api.github.com/repos/echoinzephyr/PeriRing/releases/latest");
+            using var request = new HttpRequestMessage(HttpMethod.Get, "https://api.github.com/repos/Wujilun06/PeriPulse/releases/latest");
             request.Headers.UserAgent.ParseAdd($"PeriRing/{CurrentLabel}");
             request.Headers.Accept.ParseAdd("application/vnd.github+json");
             request.Headers.Add("X-GitHub-Api-Version", "2022-11-28");
@@ -186,5 +186,5 @@ internal static class UpdateService
     private static Uri? SafeLink(string? text, string suffix) => Uri.TryCreate(text, UriKind.Absolute, out var uri)
         && uri.Scheme == "https" && uri.Host.Equals("github.com", StringComparison.OrdinalIgnoreCase)
         && uri.UserInfo.Length == 0 && uri.IsDefaultPort
-        && uri.AbsolutePath.StartsWith("/echoinzephyr/PeriRing" + suffix, StringComparison.Ordinal) ? uri : null;
+        && uri.AbsolutePath.StartsWith("/Wujilun06/PeriPulse" + suffix, StringComparison.Ordinal) ? uri : null;
 }
