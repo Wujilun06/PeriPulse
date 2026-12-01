@@ -44,6 +44,7 @@ internal sealed class HoverWindow : Window
 
     public void ShowValues(List<Peripheral> devices, Preferences preferences)
     {
+        const double barWidth = 44;
         container.RequestedTheme = preferences.Theme switch { "Dark" => ElementTheme.Dark, "Light" => ElementTheme.Light, _ => ElementTheme.Default };
         bool dark = container.ActualTheme == ElementTheme.Dark;
         NativeWindow.SetDark(hwnd, dark);
@@ -65,6 +66,7 @@ internal sealed class HoverWindow : Window
         }
         else
         {
+            double valueWidth = 0;
             foreach (var d in devices)
             {
                 bool isLow = preferences.IsCurrentLow(d);
@@ -72,7 +74,7 @@ internal sealed class HoverWindow : Window
                 var row = new Grid { ColumnSpacing = 10 };
                 row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
                 row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-                row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(barWidth) });
                 row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
                 row.Children.Add(new FontIcon
@@ -97,7 +99,6 @@ internal sealed class HoverWindow : Window
 
                 if (d.GaugeValue is int gauge)
                 {
-                    const double barWidth = 44;
                     var barHost = new Grid { Width = barWidth, Height = 5, VerticalAlignment = VerticalAlignment.Center };
                     barHost.Children.Add(new Border { CornerRadius = new CornerRadius(2.5), Background = trackBrush });
                     barHost.Children.Add(new Border
@@ -112,7 +113,11 @@ internal sealed class HoverWindow : Window
                     row.Children.Add(barHost);
                 }
 
-                var valuePanel = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 3, VerticalAlignment = VerticalAlignment.Center };
+                var valuePanel = new StackPanel
+                {
+                    Orientation = Orientation.Horizontal, Spacing = 3,
+                    VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Right
+                };
                 if (isCharging)
                     valuePanel.Children.Add(new FontIcon { Glyph = "\uE945", FontSize = 11, Foreground = chargingBrush, VerticalAlignment = VerticalAlignment.Center });
                 var valueText = new TextBlock
@@ -126,11 +131,15 @@ internal sealed class HoverWindow : Window
                 if (isLow) valueText.Foreground = lowBrush;
                 else if (isCharging) valueText.Foreground = chargingBrush;
                 valuePanel.Children.Add(valueText);
+                valuePanel.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
+                valueWidth = Math.Max(valueWidth, valuePanel.DesiredSize.Width);
                 Grid.SetColumn(valuePanel, 3);
                 row.Children.Add(valuePanel);
 
                 list.Children.Add(row);
             }
+            foreach (var row in list.Children.OfType<Grid>())
+                row.ColumnDefinitions[3].Width = new GridLength(Math.Ceiling(valueWidth));
         }
 
         container.Measure(new Windows.Foundation.Size(460, double.PositiveInfinity));
@@ -153,16 +162,21 @@ internal sealed class HoverWindow : Window
     internal async Task<bool> CheckLayoutAsync()
     {
         const string longName = "Furina Endless Solo of Solitude Bluetooth Headphones";
-        ShowValues([new("a", "BWV4 TKL", true, 61, ""), new("b", longName, true, 10, ""),
-            new("c", "G304 Lightspeed Wireless Gaming Mouse", true, 20, "")], new Preferences());
+        ShowValues([new("a", "BWV4 TKL", true, 60, ""), new("b", longName, true, 100, ""),
+            new("c", "G304 Lightspeed Wireless Gaming Mouse", true, 20, "", Charging: true)], new Preferences());
         try
         {
             await Task.Delay(250);
             var name = ((Grid)list.Children[1]).Children.OfType<TextBlock>().Single();
             var last = (FrameworkElement)list.Children[^1];
             var bounds = last.TransformToVisual(container).TransformBounds(new Windows.Foundation.Rect(0, 0, last.ActualWidth, last.ActualHeight));
+            var barPositions = list.Children.OfType<Grid>()
+                .Select(row => row.Children.OfType<Grid>().Single())
+                .Select(bar => bar.TransformToVisual(container).TransformPoint(new Windows.Foundation.Point(0, 0)).X)
+                .ToArray();
             return IsVisible && name.Text == longName && name.TextWrapping == TextWrapping.Wrap
-                && name.ActualHeight >= name.DesiredSize.Height - 1 && bounds.Bottom <= container.ActualHeight - 3;
+                && name.ActualHeight >= name.DesiredSize.Height - 1 && bounds.Bottom <= container.ActualHeight - 3
+                && barPositions.Max() - barPositions.Min() < .5;
         }
         finally { HideValues(); }
     }

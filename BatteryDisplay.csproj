@@ -23,7 +23,7 @@
     <AssemblyTitle>PeriPulse · 外设电量中心</AssemblyTitle>
     <Product>PeriPulse</Product>
     <Description>PeriPulse · Windows 外设电量管理</Description>
-    <Version>0.2.2</Version>
+    <Version>0.2.3</Version>
     <AssemblyName>BatteryDisplay</AssemblyName>
     <RootNamespace>BatteryDisplay</RootNamespace>
   </PropertyGroup>
