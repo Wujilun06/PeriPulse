@@ -19,7 +19,7 @@ try {
         $rel = $_.FullName.Substring($stagePrefix.Length)
         $rel -match '(^|[\\/])data([\\/]|$)' -or
         ($_.Extension -notin @('.dll', '.exe', '.json', '.pri', '.xbf', '.ico', '.png', '.md', '.pdb') -and $_.Name -ne 'LICENSE') -or
-            $_.Name -match '^(diagnostics|settings|battery-cache|battery-history|self-test|ui-self-test|update-check)\.json$|-error\.txt$|^ui-startup\.log$|^winui-|^combined-|^concentric-|^dotring-|^icon-|^separated-'
+            $_.Name -match '^(diagnostics|settings|battery-cache|battery-history|self-test|ui-self-test|dashboard-self-test|update-check)\.json$|-error\.txt$|^ui-startup\.log$|^winui-|^combined-|^concentric-|^dotring-|^icon-|^separated-'
     }
     if ($unexpected) { throw ('发布目录包含非发布文件：' + ($unexpected.Name -join ', ')) }
     $zip = Join-Path $releaseDirectory "PeriRing-v$Version-win-x64.zip"
@@ -71,6 +71,13 @@ try {
         "$manifestHash  $([IO.Path]::GetFileName($manifestFile))"
     ) -join "`n"
     [IO.File]::WriteAllText($hashFile, $hashLines + "`n", [Text.UTF8Encoding]::new($false))
+    $runDirectory = Join-Path $releaseDirectory "PeriRing-v$Version-win-x64"
+    if (Test-Path -LiteralPath $runDirectory) {
+        $buildSuffix = [guid]::NewGuid().ToString('N').Substring(0, 12)
+        $runDirectory = "$runDirectory-build-$buildSuffix"
+    }
+    [IO.Directory]::Move($stage, $runDirectory)
+    Write-Host "直接运行：$(Join-Path $runDirectory 'BatteryDisplay.exe')"
     Write-Host "发布包：$zip ($([math]::Round($fullSize / 1MB, 2)) MB)"
     Write-Host "增量包：$appZip ($([math]::Round($appSize / 1KB, 1)) KB)"
     Write-Host "清单：$manifestFile"
