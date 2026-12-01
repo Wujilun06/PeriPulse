@@ -632,7 +632,7 @@ internal sealed class TrayController : IDisposable
         await window.RunInteractionChecksAsync();
         window.DismissFlyout();
         dashboard ??= new FlyoutWindow(this, dashboard: true);
-        await dashboard.RunDashboardChecksAsync();
+        await dashboard.RunDashboardChecksAsync(hoverWindow);
     }
     public void Dispose()
     {

@@ -40,7 +40,7 @@ internal sealed partial class FlyoutWindow
         finally { preferences.Theme = theme; }
     }
 
-    internal async Task RunDashboardChecksAsync()
+    internal async Task RunDashboardChecksAsync(HoverWindow hoverWindow)
     {
         int count = 0;
         var failures = new List<string>();
@@ -83,6 +83,7 @@ internal sealed partial class FlyoutWindow
         await Task.Delay(450);
         Check(scroll.ScrollableWidth < 1 && cards.ItemsPanelRoot is ItemsWrapGrid { ItemWidth: > 0 },
             "Compact main window reflows cards without horizontal scrolling");
+        Check(await hoverWindow.CheckLayoutAsync(), "Tray hover fits the long name and complete last row in its client area");
         File.WriteAllText(Path.Combine(AppContext.BaseDirectory, "dashboard-self-test.json"),
             System.Text.Json.JsonSerializer.Serialize(new { Passed = failures.Count == 0, Checks = count, Failures = failures }));
         if (failures.Count > 0) Environment.ExitCode = 1;

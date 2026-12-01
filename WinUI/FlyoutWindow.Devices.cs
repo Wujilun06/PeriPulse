@@ -190,8 +190,8 @@ internal sealed partial class FlyoutWindow
     {
         string name = (d.Name + " " + d.Source).ToLowerInvariant();
         if (new[] { "手柄", "xbox", "vader", "apex", "direwolf", "dual", "飞智", "controller", "gamepad", "xinput" }.Any(name.Contains)) return "\uE967";
-        if (new[] { "keyboard", "rk61", "widow", "deathstalker", "键盘", "k65", "vk75", "vk87", "vk99", "valkyrie", "v75x", "sonix" }.Any(name.Contains)) return "\uE765";
-        if (new[] { "head", "ear", "arctis", "cloud", "airpod", "wf-", "gamebuds", "v9 turbo", "耳机" }.Any(name.Contains)) return "\uE7F6";
+        if (new[] { "keyboard", "rk61", "widow", "bwv4 tkl", "mchose g87", "deathstalker", "键盘", "k65", "vk75", "vk87", "vk99", "valkyrie", "v75x", "sonix" }.Any(name.Contains)) return "\uE765";
+        if (new[] { "head", "ear", "arctis", "cloud", "airpod", "wf-", "buds", "endless solo of solitude", "v9 turbo", "耳机" }.Any(name.Contains)) return "\uE7F6";
         return "\uE962";
     }
 }

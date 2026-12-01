@@ -29,6 +29,8 @@ internal static class NativeWindow
     [DllImport("user32.dll", EntryPoint = "SendMessageW")]
     private static extern IntPtr SendMinMaxMessage(IntPtr hwnd, uint message, IntPtr wParam, ref MinMaxInfo info);
     [DllImport("user32.dll")] private static extern bool GetCursorPos(out Point point);
+    [DllImport("user32.dll")] private static extern bool GetClientRect(IntPtr hwnd, out Rect rect);
+    [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr hwnd, out Rect rect);
     [DllImport("user32.dll")] private static extern IntPtr MonitorFromPoint(Point point, uint flags);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern bool GetMonitorInfoW(IntPtr monitor, ref MonitorInfo info);
     [DllImport("user32.dll")] private static extern uint GetDpiForWindow(IntPtr hwnd);
@@ -129,14 +131,20 @@ internal static class NativeWindow
     }
     [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")] private static extern IntPtr GetWindowLongPtrW(IntPtr hwnd, int index);
     [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW")] private static extern IntPtr SetWindowLongPtrW(IntPtr hwnd, int index, IntPtr value);
-    public static void Position(AppWindow window, IntPtr hwnd, double width, double height, bool centered = false)
+    public static void Position(AppWindow window, IntPtr hwnd, double width, double height, bool centered = false, bool clientSize = false)
     {
         GetCursorPos(out var cursor);
         var info = new MonitorInfo { Size = Marshal.SizeOf<MonitorInfo>() };
         if (!GetMonitorInfoW(MonitorFromPoint(cursor, 2), ref info)) return;
         double scale = Math.Max(1, GetDpiForWindow(hwnd) / 96d);
-        int w = Math.Min((int)(width * scale), info.Work.Right - info.Work.Left - 24);
-        int h = Math.Min((int)(height * scale), info.Work.Bottom - info.Work.Top - 24);
+        int frameWidth = 0, frameHeight = 0;
+        if (clientSize && GetWindowRect(hwnd, out var bounds) && GetClientRect(hwnd, out var client))
+        {
+            frameWidth = Math.Max(0, bounds.Right - bounds.Left - client.Right);
+            frameHeight = Math.Max(0, bounds.Bottom - bounds.Top - client.Bottom);
+        }
+        int w = Math.Min((int)Math.Ceiling(width * scale) + frameWidth, info.Work.Right - info.Work.Left - 24);
+        int h = Math.Min((int)Math.Ceiling(height * scale) + frameHeight, info.Work.Bottom - info.Work.Top - 24);
         if (centered)
         {
             int centerX = (info.Work.Left + info.Work.Right - w) / 2;

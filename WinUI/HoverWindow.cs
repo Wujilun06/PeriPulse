@@ -88,8 +88,7 @@ internal sealed class HoverWindow : Window
                     Text = d.DisplayName,
                     FontSize = 12,
                     FontWeight = FontWeights.Medium,
-                    MaxWidth = 175,
-                    TextTrimming = TextTrimming.CharacterEllipsis,
+                    TextWrapping = TextWrapping.Wrap,
                     Opacity = d.IsCached ? .78 : 1,
                     VerticalAlignment = VerticalAlignment.Center
                 };
@@ -134,10 +133,11 @@ internal sealed class HoverWindow : Window
             }
         }
 
-        container.Measure(new Windows.Foundation.Size(380, double.PositiveInfinity));
-        NativeWindow.Position(AppWindow, hwnd,
-            Math.Clamp(Math.Ceiling(container.DesiredSize.Width) + 2, 160, 386),
-            Math.Min(680, Math.Ceiling(container.DesiredSize.Height) + 2));
+        container.Measure(new Windows.Foundation.Size(460, double.PositiveInfinity));
+        double width = Math.Clamp(Math.Ceiling(container.DesiredSize.Width) + 4, 200, 460);
+        container.Measure(new Windows.Foundation.Size(width, double.PositiveInfinity));
+        NativeWindow.Position(AppWindow, hwnd, width,
+            Math.Ceiling(container.DesiredSize.Height) + 4, clientSize: true);
         container.Opacity = 1;
         AppWindow.Show(false);
         NativeWindow.ShowInactive(hwnd);
@@ -148,5 +148,22 @@ internal sealed class HoverWindow : Window
     {
         AppWindow.Hide();
         IsVisible = false;
+    }
+
+    internal async Task<bool> CheckLayoutAsync()
+    {
+        const string longName = "Furina Endless Solo of Solitude Bluetooth Headphones";
+        ShowValues([new("a", "BWV4 TKL", true, 61, ""), new("b", longName, true, 10, ""),
+            new("c", "G304 Lightspeed Wireless Gaming Mouse", true, 20, "")], new Preferences());
+        try
+        {
+            await Task.Delay(250);
+            var name = ((Grid)list.Children[1]).Children.OfType<TextBlock>().Single();
+            var last = (FrameworkElement)list.Children[^1];
+            var bounds = last.TransformToVisual(container).TransformBounds(new Windows.Foundation.Rect(0, 0, last.ActualWidth, last.ActualHeight));
+            return IsVisible && name.Text == longName && name.TextWrapping == TextWrapping.Wrap
+                && name.ActualHeight >= name.DesiredSize.Height - 1 && bounds.Bottom <= container.ActualHeight - 3;
+        }
+        finally { HideValues(); }
     }
 }

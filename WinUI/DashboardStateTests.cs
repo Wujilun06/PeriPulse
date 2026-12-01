@@ -38,6 +38,15 @@ internal static class DashboardStateTests
             && DashboardDevice.FilterAndSort(states, "", 2, 0).Length == 1, "No reading remains distinct from 0% and current battery");
         Check(DashboardDevice.From(mouse, preferences, scanFailed: true) is { Online: false, Low: false, Status: "扫描失败 · 上次读数" },
             "A failed refresh does not show the preceding reading as current");
+        Check(DashboardDevice.From(new("tk", "BWV4 TKL", true, 61, "Windows 上报"), preferences).Category == "keyboard"
+            && DashboardDevice.From(new("fu", "Furina Endless Solo of Solitude", true, 10, "Windows 上报"), preferences).Category == "headset"
+            && DashboardDevice.From(new("rd", "REDMI Buds 8 活力版", false, 70, "Windows 上报"), preferences).Category == "headset"
+            && DashboardDevice.From(new("g87", "MCHOSE G87 5.0", false, 97, "Windows 上报"), preferences).Category == "keyboard",
+            "Reported Bluetooth model names are shown in their actual categories");
+        var unconfirmed = DashboardDevice.From(mouse with { Connected = false, Battery = null, ReceiverPresent = true }, preferences);
+        Check(unconfirmed is { Online: false, Percent: null, Status: "接收器已识别 · 暂未取得电量" }
+            && DashboardDevice.FilterAndSort([unconfirmed], "", 4, 0).Length == 0,
+            "An enumerated receiver with no reading does not assert that its device is offline");
         return checks;
     }
 }

@@ -155,7 +155,8 @@ internal sealed class UsbProvider : IBatteryProvider
                 if (!found)
                 {
                     var d = descriptors[0];
-                    groupResults.Add(new(d.Id, d.Name, false, null, adapter.Name, "USB / 2.4G", Note: "未取得电量 · 设备可能休眠或接口忙",
+                    string transport = adapter is RazerAdapter ? DeviceCatalog.Find(d, "razer")?.Transport ?? "USB / 2.4G" : "USB / 2.4G";
+                    groupResults.Add(new(d.Id, d.Name, false, null, adapter.Name, transport, Note: "接口已识别 · 暂未取得电量，连接状态未确认",
                         ConnectionId: groupKey, ReceiverPresent: true));
                 }
             }

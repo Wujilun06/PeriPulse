@@ -2,10 +2,14 @@ namespace BatteryDisplay;
 
 internal sealed class RazerAdapter(Func<HidDescriptor, IHidBatterySession> connect) : IHidBatteryAdapter
 {
-    public RazerAdapter() : this(d => new HidConnection(d)) { }
+    public RazerAdapter() : this(d => new HidConnection(d, readOnly: IsViperSeReceiver(d))) { }
     public string Name => "雷蛇";
     public string Models => "已登记的 Viper / DeathAdder / Basilisk / Naga / Cobra / Pro Click，以及 BlackWidow / DeathStalker 无线键盘";
-    public bool Matches(HidDescriptor d) => DeviceCatalog.Find(d, "razer") is not null && d.Caps.FeatureLength >= 91;
+    public bool Matches(HidDescriptor d) => DeviceCatalog.Find(d, "razer") is not null
+        && (d is { Vendor: 0x1532, Product: 0x00DF } ? IsViperSeReceiver(d) : d.Caps.FeatureLength >= 91);
+
+    private static bool IsViperSeReceiver(HidDescriptor d) => d is
+        { Vendor: 0x1532, Product: 0x00DF, Caps: { UsagePage: 1, Usage: 2, FeatureLength: 91 } };
 
     public async Task<List<Peripheral>> ReadAsync(HidDescriptor d, IReadOnlyList<HidDescriptor> all, CancellationToken token)
     {
@@ -20,9 +24,15 @@ internal sealed class RazerAdapter(Func<HidDescriptor, IHidBatterySession> conne
                 await Task.Delay(d.Product is 0x0062 or 0x0094 ? 400 : 65, token);
                 var response = connection.GetFeature(0, 91);
                 if (response is null) continue;
+                if (IsViperSeReceiver(d) && response.Length >= 9)
+                    DebugService.Log(Name, "viper-se-reply", new
+                    {
+                        Requested = command, Status = response[1], Transaction = response[2],
+                        Length = response[6], Class = response[7], Command = response[8]
+                    });
                 int? value = ParseReply(response, command);
                 if (value.HasValue) return value;
-                if (response.Length >= 2 && response[1] is 4 or 5) return null;
+                if (response.Length >= 9 && response[7] == 7 && response[8] == command && response[1] is 4 or 5) return null;
             }
             return null;
         }
