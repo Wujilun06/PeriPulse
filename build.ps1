@@ -11,7 +11,9 @@ $env:TMP = $buildTemp
 Push-Location $PSScriptRoot
 try {
     $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
-    $installation = & $vswhere -latest -property installationPath
+    if (!(Test-Path -LiteralPath $vswhere)) { throw '未找到 vswhere.exe。请安装 Visual Studio 或 Build Tools 的 WinUI 应用开发组件。' }
+    $installation = & $vswhere -latest -products '*' -requires Microsoft.Component.MSBuild -property installationPath
+    if (!$installation) { throw '未找到安装了 MSBuild 的 Visual Studio 或 Build Tools。' }
     $msbuild = Join-Path $installation 'MSBuild\Current\Bin\amd64\MSBuild.exe'
     if (!(Test-Path -LiteralPath $msbuild)) { throw '需要 Visual Studio 的 Windows 应用开发组件以编译 WinUI 3。' }
     & $msbuild BatteryDisplay.csproj /restore /t:Publish /p:Configuration=Release /p:Platform=x64 /p:SelfContained=false /p:NuGetAudit=false /p:RestoreIgnoreFailedSources=true "/p:PublishDir=$([IO.Path]::GetFullPath($PublishDirectory))\" /nologo /verbosity:minimal

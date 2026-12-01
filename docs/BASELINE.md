@@ -1,6 +1,6 @@
 # PeriPulse 基础准备审批记录
 
-2026-12-01。派生项目基于 [PeriRing v0.1.8](https://github.com/echoinzephyr/PeriRing/tree/f50692f8c7515e7aa419e7c102d9061664c282a8)。本阶段只新增本记录，应用代码、上游版权署名和贡献历史均沿用原版。
+2026-12-01。派生项目基于 [PeriRing v0.1.8](https://github.com/echoinzephyr/PeriRing/tree/f50692f8c7515e7aa419e7c102d9061664c282a8)。
 
 ## 仓库与许可证
 
@@ -8,7 +8,7 @@
 
 [GPL-3.0 原文](../LICENSE)、[第三方协议来源及版权声明](../THIRD-PARTY-NOTICES.md)、[上游 README 和贡献者署名](../README.md)、[设备支持表](../SUPPORTED-DEVICES.md)及[更新历史](../CHANGELOG.md)均随源码交付。现有发布脚本将许可证及第三方声明列为必需文件。
 
-## 本机基线
+## 首次基线构建
 
 | 检查项 | 实际结果 |
 | --- | --- |
@@ -19,7 +19,9 @@
 | Windows SDK | 默认 Windows Kits 10 目录未发现 Include，尚未验证本机具备可用 SDK |
 | 本机自动化和产物 | 没有生成本次构建的 EXE，核心自测、UI 自测、截图和打包均未执行 |
 
-复验时先安装 .NET 10 x64 SDK，再通过 Visual Studio Installer 安装支持 .NET 10 的 Visual Studio、WinUI 应用开发组件、x64 MSBuild 和 Windows SDK。在仓库根目录执行：
+复验需要 .NET 10 x64 SDK，以及 Visual Studio 2026 或 Build Tools 的 WinUI 应用开发组件和 Windows SDK。独立 Build Tools 可选择 `Microsoft.VisualStudio.Workload.UniversalBuildTools` 和 Windows 11 SDK 26100。[微软组件清单](https://learn.microsoft.com/en-us/visualstudio/install/workload-component-id-vs-build-tools?view=vs-2026)
+
+在仓库根目录运行以下命令。
 
 ```powershell
 dotnet --list-sdks
@@ -29,6 +31,28 @@ Start-Process .\dist-winui\BatteryDisplay.exe -ArgumentList '--ui-self-test' -Wa
 ```
 
 检查输出目录的 self-test.json 和 ui-self-test.json。上游另有 GitHub Actions 工作流，可在 Windows runner 验证核心自测和打包。
+
+## 基线修复复验
+
+本机安装了 Visual Studio Build Tools 2026 18.12.1、WinUI 应用开发工作负载和 Windows 11 SDK 10.0.26100.9457。微软签名的安装脚本将 .NET 10.0.404 x64 SDK 安装到 `.dotnet/sdk-local`。构建时使用 x64 MSBuild 18.12.3，确认其解析到本地 .NET 10 SDK。NuGet 成功还原项目指定的 Windows App SDK 2.6.4。[.NET 10 下载页](https://dotnet.microsoft.com/en-us/download/dotnet/10.0)
+
+`build.ps1` 的 `vswhere` 查找纳入独立 Build Tools，并在找不到安装时给出提示。使用仓库内 SDK 复现时，可在当前 PowerShell 会话运行以下命令。
+
+```powershell
+$env:DOTNET_MSBUILD_SDK_RESOLVER_CLI_DIR = (Resolve-Path .dotnet/sdk-local).Path
+.\build.ps1
+.\tools\Package-Release.ps1
+```
+
+| 检查项 | 结果 |
+| --- | --- |
+| Release x64 构建 | `build.ps1` 成功，生成 `dist-winui/BatteryDisplay.exe` |
+| 核心自测 | 从完整 ZIP 解压后运行 `--self-test`，335 项通过，退出码 0 |
+| WinUI 自测 | 从完整 ZIP 解压后运行 `--ui-self-test`，41 项通过，退出码 0 |
+| 界面预览 | 用相同源码的 .NET CLI 构建及示例数据，在 `.dotnet/baseline-sdk-probe` 生成 8 张截图，查看了设备列表截图 |
+| 打包及校验 | 原打包脚本生成完整 ZIP、增量 ZIP、发布清单和 SHA256 文件。三个哈希均复验通过，完整 ZIP 内的许可证和第三方声明与仓库原文一致 |
+
+完整 ZIP 位于 `release/PeriRing-v0.1.8-win-x64.zip`，SHA256 为 `ef264a300c521332457f0e7f1c62aff786e60901371f5675b9d13960b9655c1f`。构建产物和测试输出保存在本机，提交包含构建脚本和本报告。
 
 ## 后续改造涉及的入口
 
