@@ -76,6 +76,9 @@
                   Padding="0"
                   ScrollViewer.HorizontalScrollMode="Disabled" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                   ScrollViewer.VerticalScrollBarVisibility="Disabled">
+            <GridView.Resources>
+                <CornerRadius x:Key="DashboardCardCornerRadius">10</CornerRadius>
+            </GridView.Resources>
             <GridView.ItemsPanel>
                 <ItemsPanelTemplate><ItemsWrapGrid Orientation="Horizontal" ItemHeight="182" /></ItemsPanelTemplate>
             </GridView.ItemsPanel>
@@ -83,14 +86,40 @@
                 <Style TargetType="GridViewItem">
                     <Setter Property="HorizontalContentAlignment" Value="Stretch" />
                     <Setter Property="VerticalContentAlignment" Value="Stretch" />
-                    <Setter Property="Margin" Value="0" />
+                    <Setter Property="Margin" Value="0,0,10,10" />
+                    <Setter Property="CornerRadius" Value="{StaticResource DashboardCardCornerRadius}" />
+                    <Setter Property="Template">
+                        <Setter.Value>
+                            <ControlTemplate TargetType="GridViewItem">
+                                <ListViewItemPresenter x:Name="Root"
+                                    Control.IsTemplateFocusTarget="True"
+                                    CornerRadius="{TemplateBinding CornerRadius}"
+                                    ContentTransitions="{TemplateBinding ContentTransitions}"
+                                    ContentMargin="{TemplateBinding Padding}"
+                                    HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                    VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}"
+                                    PointerOverBackground="{ThemeResource GridViewItemBackgroundPointerOver}"
+                                    PointerOverForeground="{ThemeResource GridViewItemForegroundPointerOver}"
+                                    PointerOverBorderBrush="{ThemeResource GridViewItemPointerOverBorderBrush}"
+                                    PressedBackground="{ThemeResource GridViewItemBackgroundPressed}"
+                                    FocusBorderBrush="{ThemeResource GridViewItemFocusBorderBrush}"
+                                    FocusVisualMargin="{TemplateBinding FocusVisualMargin}"
+                                    FocusVisualPrimaryBrush="{TemplateBinding FocusVisualPrimaryBrush}"
+                                    FocusVisualPrimaryThickness="{TemplateBinding FocusVisualPrimaryThickness}"
+                                    FocusVisualSecondaryBrush="{TemplateBinding FocusVisualSecondaryBrush}"
+                                    FocusVisualSecondaryThickness="{TemplateBinding FocusVisualSecondaryThickness}"
+                                    DisabledOpacity="{ThemeResource ListViewItemDisabledThemeOpacity}"
+                                    SelectionCheckMarkVisualEnabled="False" />
+                            </ControlTemplate>
+                        </Setter.Value>
+                    </Setter>
                 </Style>
             </GridView.ItemContainerStyle>
             <GridView.ItemTemplate>
                 <DataTemplate x:DataType="local:DashboardDevice">
                     <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
                             BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                            BorderThickness="1" CornerRadius="10" Margin="0,0,10,10" Padding="14">
+                            BorderThickness="1" CornerRadius="{StaticResource DashboardCardCornerRadius}" Padding="14">
                         <StackPanel Spacing="6">
                             <Grid ColumnSpacing="10">
                                 <Grid.ColumnDefinitions>

@@ -1,4 +1,9 @@
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation.Peers;
+using Microsoft.UI.Xaml.Automation.Provider;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
+using Microsoft.UI.Xaml.Media;
 
 namespace BatteryDisplay;
 
@@ -53,6 +58,23 @@ internal sealed partial class FlyoutWindow
         var filter = (ComboBox)browser.FindName("Filter");
         var online = (TextBlock)browser.FindName("Online");
         Check(cards.Items.Count == 6 && online.Text == "5", "Overview shows six fixtures and five online devices");
+        var firstCard = cards.ContainerFromIndex(0) as GridViewItem;
+        var presenter = firstCard is null ? null : VisualTreeHelper.GetChild(firstCard, 0) as ListViewItemPresenter;
+        var surface = firstCard?.ContentTemplateRoot as Border;
+        if (surface is null && presenter is not null && VisualTreeHelper.GetChildrenCount(presenter) > 0)
+            surface = VisualTreeHelper.GetChild(presenter, 0) as Border;
+        Check(presenter is not null && surface is not null
+            && presenter.CornerRadius == new CornerRadius(10) && surface.CornerRadius == presenter.CornerRadius
+            && Math.Abs(presenter.ActualWidth - surface.ActualWidth) < 1
+            && Math.Abs(presenter.ActualHeight - surface.ActualHeight) < 1,
+            "Native hover background shares the card bounds and corner radius");
+        Check(firstCard?.Focus(FocusState.Keyboard) == true, "Rounded device card accepts keyboard focus");
+        var invoke = firstCard is null ? null : FrameworkElementAutomationPeer.CreatePeerForElement(firstCard)
+            ?.GetPattern(PatternInterface.Invoke) as IInvokeProvider;
+        invoke?.Invoke();
+        await Task.Delay(260);
+        Check(IsDeviceDetail, "Opening a rounded card navigates to its device details");
+        if (IsDeviceDetail) GoBack();
         search.Text = "G87";
         await Task.Delay(120);
         Check(cards.Items.Count == 1 && cards.Items[0] is DashboardDevice { Id: "preview-keyboard" }, "Search filters the cards by model name");
