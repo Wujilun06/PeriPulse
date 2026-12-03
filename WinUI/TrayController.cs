@@ -68,7 +68,7 @@ internal sealed class TrayController : IDisposable
         hoverDelay.IsRepeating = false;
         hoverDelay.Tick += (_, _) =>
         {
-            if (!menuWindow.IsOpen && !window.IsFlyoutVisible) hoverWindow.ShowValues(TrayDevices, Preferences);
+            if (!menuWindow.IsOpen && !window.IsFlyoutVisible) hoverWindow.ShowValues(TrayDevices, Preferences, ScanFailed);
         };
         hoverTracking = dispatcher.CreateTimer();
         hoverTracking.Interval = TimeSpan.FromMilliseconds(100);
@@ -292,7 +292,7 @@ internal sealed class TrayController : IDisposable
         // Always use the Fluent WinUI hover card instead of the legacy system tooltip.
         manager.Text = "";
         manager.Visible = Preferences.EnableTrayIcon;
-        if (hoverWindow.IsVisible) hoverWindow.ShowValues(devices, Preferences);
+        if (hoverWindow.IsVisible) hoverWindow.ShowValues(devices, Preferences, ScanFailed);
     }
     private void CheckLowBattery() => lowBatteryAlerts.Observe(PresentedDevices.Where(device => device.DisplayBattery.HasValue),
         Preferences.LowBatteryAlerts, device =>
