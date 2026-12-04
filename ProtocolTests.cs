@@ -80,6 +80,11 @@ internal static class ProtocolTests
             "Pulsar X2 CrazyLight Mini captured cable reading shows USB");
         Check(CompxAdapter.Parse(pulsarCable, compx with { Product = 0xF58C }) is { Transport: "USB" }
             && CompxAdapter.Parse(pulsarCable, compx) is { Transport: "2.4G" }, "VXE R1 Pro Max distinguishes the cable and receiver");
+        var atkNano = Descriptor(0x373B, 0x11FE, 0xFF02, 2);
+        Check(compxAdapter.Matches(atkNano)
+            && !compxAdapter.Matches(atkNano with { Caps = atkNano.Caps with { UsagePage = 0xFF06 } })
+            && CompxAdapter.Parse(pulsarCable, atkNano) is { Transport: "2.4G", Battery: 25 },
+            "ATK 8K NANO receiver uses the CompX battery collection and reports 2.4G");
 
         var atkWired = Descriptor(0x320F, 0x5055, 0xFF1C, 0x92) with { Name = "ATK V75X" };
         var atk = new AtkKeyboardAdapter();

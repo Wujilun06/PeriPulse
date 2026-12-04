@@ -43,6 +43,16 @@ internal static class DashboardStateTests
             && DashboardDevice.From(new("rd", "REDMI Buds 8 活力版", false, 70, "Windows 上报"), preferences).Category == "headset"
             && DashboardDevice.From(new("g87", "MCHOSE G87 5.0", false, 97, "Windows 上报"), preferences).Category == "keyboard",
             "Reported Bluetooth model names are shown in their actual categories");
+        var atkBluetooth = new Peripheral("atk-bt", "ATK X1 ULTRA MAX 2.0", false, 80, "Windows 上报");
+        var atkReceiver = new Peripheral("atk-rf", "ATK 8K NANO 鼠标接收器", true, 79, "CompX 电量服务", "2.4G");
+        var atkSettings = Preferences.FromJson("""{"DeviceLinks":{"atk-rf":"atk-bt"}}""");
+        Check(DashboardDevice.From(atkSettings.Present([atkBluetooth, atkReceiver]).Single(), atkSettings)
+            is { Category: "mouse", Transport: "2.4G", Online: true, Percent: 79 }
+            && DashboardDevice.From(atkSettings.Present([
+                atkBluetooth with { Connected = true, Battery = 78 },
+                atkReceiver with { Connected = false, Battery = null, ReceiverPresent = true }
+            ]).Single(), atkSettings) is { Category: "mouse", Transport: "蓝牙", Online: true, Percent: 78 },
+            "Linked ATK modes show the battery and transport from the active connection");
         var unconfirmed = DashboardDevice.From(mouse with { Connected = false, Battery = null, ReceiverPresent = true }, preferences);
         Check(unconfirmed is { Online: false, Percent: null, Status: "接收器已识别 · 暂未取得电量" }
             && DashboardDevice.FilterAndSort([unconfirmed], "", 4, 0).Length == 0,

@@ -13,6 +13,7 @@
 | 罗技 | GPW（G PRO Wireless）、GPX（G PRO X SUPERLIGHT）、GPX 2 / 2 DEX、G502 LIGHTSPEED / X LIGHTSPEED / X PLUS 的已登记 USB 和 Lightspeed 接收器。也支持提供 HID++ 电池功能的 Unifying、Bolt、Nano 外设及部分 G 系列耳机 | GPW 一代的电压会标为估算，GPX 系列可读取设备上报的百分比。已有公开 HID++ 读数，待环电实机验证 |
 | 雷蛇 | 已登记的 Viper、DeathAdder、Basilisk、Naga、Cobra、Pro Click 鼠标及部分无线键盘；已核对的鼠标接口区分 USB 与 2.4G | Viper V4 Pro 有线与接收器有公开抓包，待环电实测。可用接口以设备目录为准 |
 | ATK / VGN / VXE | 已登记的 A9、X1、R1、Dragonfly 4K 等 CompX 设备；已登记的有线与接收器接口会分别显示 USB 或 2.4G | VXE R1 Pro Max 有第三方有线和 2.4G 实测，待环电实测 |
+| ATK X1 ULTRA MAX 2.0 | 蓝牙由 Windows 上报，8K NANO 接收器 `373B:11FE` 通过 CompX 读取 2.4G 电量 | 本机两种模式均实测 80%。共享接收器使用接收器名称，可在设备详情关联两个条目。 |
 | ATK 键盘 | V75X USB 有线，校验产品名、接口及请求编号 | 有公开有线充电回包，待环电实测 |
 | NZXT | Lift Elite Wireless USB 有线和 2.4G 接收器 | 两种连接均有公开电量与充电记录，待环电实测 |
 | Pulsar | X2 V2 Mini、X2 CrazyLight Mini 的已登记 USB 及 2.4G 接口 | X2 CrazyLight Mini 有第三方双模式实测，待环电实测 |

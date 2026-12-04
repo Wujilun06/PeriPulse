@@ -788,6 +788,13 @@
   },
   {
     "Vendor": 14139,
+    "Product": 4606,
+    "Name": "ATK 8K NANO 鼠标接收器",
+    "Protocol": "compx",
+    "Transport": "2.4G"
+  },
+  {
+    "Vendor": 14139,
     "Product": 4297,
     "Name": "ATK A9 SE (2.4 GHz)",
     "Protocol": "compx",

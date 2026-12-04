@@ -103,7 +103,7 @@ public sealed record DashboardDevice(string Id, string Name, string OriginalName
     {
         string description = device.Name + " " + device.Source;
         return new[] { "鼠标", "mouse", "viper", "deathadder", "basilisk", "naga", "cobra", "pro click",
-            "mx master", "g pro", "ax5", "a7 ultra" }.Any(value => description.Contains(value, StringComparison.OrdinalIgnoreCase));
+            "mx master", "g pro", "ax5", "a7 ultra", "atk x1 ultra max 2.0" }.Any(value => description.Contains(value, StringComparison.OrdinalIgnoreCase));
     }
 
     internal static DashboardDevice[] FilterAndSort(IEnumerable<DashboardDevice> devices, string query, int filter, int sort)
