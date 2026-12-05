@@ -22,6 +22,7 @@ internal sealed class TrayController : IDisposable
     private readonly DispatcherQueueTimer trayDpiTimer;
     private readonly DispatcherQueueTimer updateTimer;
     private readonly DispatcherQueueTimer deviceChangeTimer;
+    private readonly DispatcherQueueTimer batteryConfirmationTimer;
     public string UpdateStatus { get; private set; } = "";
     private DateTimeOffset lastUpdateCheck = DateTimeOffset.MinValue;
     private DateTimeOffset lastCleanup = DateTimeOffset.MinValue;
@@ -33,6 +34,7 @@ internal sealed class TrayController : IDisposable
     private readonly BatteryNotifications notifications;
     private readonly CancellationTokenSource lifetime = new();
     private readonly BatteryHistory batteryHistory = BatteryHistory.Load();
+    private readonly BluetoothFullBatteryCheck bluetoothFullBatteryCheck = new();
     private readonly BatteryJournal journal;
     private readonly EventWaitHandle? showEvent;
     private readonly RegisteredWaitHandle? showWait;
@@ -108,6 +110,10 @@ internal sealed class TrayController : IDisposable
         deviceChangeTimer.Interval = TimeSpan.FromMilliseconds(1500);
         deviceChangeTimer.IsRepeating = false;
         deviceChangeTimer.Tick += (_, _) => Refresh();
+        batteryConfirmationTimer = dispatcher.CreateTimer();
+        batteryConfirmationTimer.Interval = BluetoothFullBatteryCheck.ConfirmationDelay;
+        batteryConfirmationTimer.IsRepeating = false;
+        batteryConfirmationTimer.Tick += (_, _) => Refresh();
         trayDpiTimer = dispatcher.CreateTimer();
         trayDpiTimer.Interval = TimeSpan.FromSeconds(3);
         trayDpiTimer.Tick += (_, _) =>
@@ -155,7 +161,14 @@ internal sealed class TrayController : IDisposable
         else if (!preview) dispatcher.TryEnqueue(Refresh);
     }
     private void PowerChanged(object sender, PowerModeChangedEventArgs e)
-    { if (e.Mode == PowerModes.Resume && !quitting && !sessionLocked) dispatcher.TryEnqueue(Refresh); }
+    {
+        if (e.Mode == PowerModes.Resume && !quitting && !sessionLocked)
+            dispatcher.TryEnqueue(() =>
+            {
+                bluetoothFullBatteryCheck.Reset();
+                Refresh();
+            });
+    }
 
     private void SessionSwitched(object sender, SessionSwitchEventArgs e)
     {
@@ -168,6 +181,8 @@ internal sealed class TrayController : IDisposable
                 sessionLocked = true;
                 timer.Stop();
                 deviceChangeTimer.Stop();
+                batteryConfirmationTimer.Stop();
+                bluetoothFullBatteryCheck.Reset();
                 DebugService.Log("power", "session-locked");
             });
         }
@@ -243,8 +258,11 @@ internal sealed class TrayController : IDisposable
             var report = await BatteryService.ScanAsync(timeout.Token);
             if (quitting) return;
             var now = DateTimeOffset.Now;
-            journal.Observe(report.Devices, now);
-            Devices = batteryHistory.Apply(report.Devices, now);
+            var readings = bluetoothFullBatteryCheck.Apply(report.Devices, now, out bool needsConfirmation);
+            batteryConfirmationTimer.Stop();
+            if (needsConfirmation && !sessionLocked) batteryConfirmationTimer.Start();
+            journal.Observe(readings, now);
+            Devices = batteryHistory.Apply(readings, now);
             batteryHistory.Save();
             Providers = report.Providers;
             bool added = false;
@@ -271,6 +289,7 @@ internal sealed class TrayController : IDisposable
     private void RecordScanFailure(string error)
     {
         journal.BreakContinuity();
+        bluetoothFullBatteryCheck.Reset();
         if (quitting) return;
         Error = error;
         ScanFailed = true;
@@ -644,6 +663,7 @@ internal sealed class TrayController : IDisposable
         SystemEvents.SessionSwitch -= SessionSwitched;
         timer.Stop();
         deviceChangeTimer.Stop();
+        batteryConfirmationTimer.Stop();
         trayDpiTimer.Stop();
         updateTimer.Stop();
         hoverDelay.Stop(); hoverTracking.Stop();

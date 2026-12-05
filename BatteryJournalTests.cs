@@ -67,10 +67,35 @@ internal static class BatteryJournalTests
             new(now.AddHours(-2), 90, null, false, false),
             new(now, 80, null, false, false)
         ], false);
-        Check(statsDischarge.LastChargedAt == now.AddHours(-4)
+        Check(statsDischarge.LastChargedAt == now.AddHours(-5)
             && statsDischarge.DischargeRatePerHour is > 4.9 and < 5.1
             && statsDischarge.EstimatedRemaining is { TotalHours: > 15.9 and < 16.1 },
-            "Battery stats calculate discharge rate, last full charge and conservative remaining time");
+            "Battery stats use a charging signal for the last charge and calculate conservative remaining time");
+
+        var keyboard = new Peripheral("keyboard", "BWV4 TKL", true, 34, "Windows 上报");
+        var checkFull = new BluetoothFullBatteryCheck();
+        var full = keyboard with { Battery = 100, Source = "蓝牙电量服务" };
+        Check(checkFull.Apply([full], now, out bool pending).Single() is { Connected: true, Battery: null }
+            && pending && checkFull.Apply([keyboard], now.AddSeconds(4), out pending).Single().Battery == 34 && !pending,
+            "A lone Bluetooth full reading is withheld and the next normal reading is accepted");
+        checkFull.Apply([full], now, out _);
+        Check(checkFull.Apply([full], now.AddSeconds(2), out pending).Single().Battery is null && pending
+            && checkFull.Apply([full], now + BluetoothFullBatteryCheck.ConfirmationDelay, out pending).Single().Battery == 100 && !pending,
+            "A genuinely full Bluetooth device appears once a later reading confirms it");
+        checkFull.Apply([full with { Connected = false }], now.AddSeconds(16), out _);
+        Check(checkFull.Apply([full], now.AddSeconds(17), out pending).Single().Battery is null && pending
+            && checkFull.Apply([full with { Transport = "2.4G" }], now.AddSeconds(18), out pending).Single().Battery == 100 && !pending,
+            "Disconnect resets Bluetooth confirmation and 2.4G does not require it");
+
+        var oldJournal = new BatteryJournal();
+        oldJournal.Observe([keyboard], now);
+        oldJournal.BreakContinuity();
+        oldJournal.Observe([full], now.AddHours(1));
+        oldJournal.Observe([keyboard], now.AddHours(1).AddSeconds(5));
+        var cleanHistory = oldJournal.Read(now.AddHours(1).AddSeconds(5)).Single().Samples;
+        Check(cleanHistory.Select(s => s.Percent).SequenceEqual([34, 34]) && cleanHistory[1].StartsSegment
+            && BatteryJournal.Summarize(cleanHistory, false).LastChargedAt is null,
+            "A legacy Bluetooth reconnection spike is hidden and the following reading starts its segment");
 
         var linkPrefs = Preferences.FromJson("""{"DeviceAliases":{"dongle":"主力鼠标"},"DeviceLinks":{"cable":"dongle","self":"self","a":"b","b":"a","xinput:0":"dongle"}}""");
         Check(linkPrefs.DeviceLinks.Count == 1 && linkPrefs.ResolveCanonicalId("cable") == "dongle"

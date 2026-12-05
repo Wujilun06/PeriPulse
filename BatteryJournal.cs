@@ -91,7 +91,31 @@ internal sealed class BatteryJournal
         Prune(now);
         Save();
         cachedSnapshotTime = now;
-        return cachedSnapshot = devices.Values.OrderByDescending(device => device.Samples[^1].Time).ToList();
+        return cachedSnapshot = devices.Values
+            .OrderByDescending(device => device.Samples[^1].Time)
+            .Select(device => device.Transport == "蓝牙" ? device with { Samples = WithoutReconnectSpikes(device.Samples) } : device)
+            .ToList();
+    }
+
+    private static List<BatterySample> WithoutReconnectSpikes(List<BatterySample> samples)
+    {
+        // Older versions recorded the first full reading immediately after reconnecting.
+        var result = new List<BatterySample>(samples.Count);
+        for (int i = 0; i < samples.Count; i++)
+        {
+            var sample = samples[i];
+            if (sample is { StartsSegment: true, Charging: false, Percent: 100 }
+                && i + 1 < samples.Count
+                && samples[i + 1] is { StartsSegment: false, Charging: false, Percent: <= 90 } next
+                && next.Time > sample.Time && next.Time - sample.Time <= TimeSpan.FromMinutes(5))
+            {
+                result.Add(next with { StartsSegment = true });
+                i++;
+                continue;
+            }
+            result.Add(sample);
+        }
+        return result;
     }
 
     public List<BatterySample> ReadMergedSamples(IEnumerable<string> ids, DateTimeOffset now)
@@ -133,7 +157,7 @@ internal sealed class BatteryJournal
         {
             var current = samples[i];
             int currentLevel = current.Level(preferVendor);
-            if (current.Charging || currentLevel == 100) lastCharged = current.Time;
+            if (current.Charging) lastCharged = current.Time;
             if (i == 0 || current.StartsSegment) continue;
             var previous = samples[i - 1];
             if (previous.Charging || current.Charging) continue;

@@ -93,7 +93,7 @@ public sealed record DashboardDevice(string Id, string Name, string OriginalName
             ? device.IsCached ? "休眠或暂未响应 · 上次读数" : "离线 · 上次读数"
             : receiverUnconfirmed ? (device.Transport == "2.4G" ? "接收器已识别 · 暂未取得电量" : "接口已识别 · 暂未取得电量")
             : !online ? "离线" : device.Charging ? "充电中" : low ? "低电量"
-            : device.GaugeValue.HasValue ? "在线" : "在线 · 暂未取得电量";
+            : device.GaugeValue.HasValue ? "在线" : device.Note ?? "在线 · 暂未取得电量";
         string readTime = device.BatteryUpdatedAt is { } time ? $"最近读数 {time.ToLocalTime():MM-dd HH:mm}" : "暂无读取时间";
         return new(device.Id, device.DisplayName, device.Name, category, glyph, device.Transport, online, low,
             device.DisplayBattery, device.GaugeValue ?? 0, device.Level, status, readTime, device.BatteryUpdatedAt, scanFailed || receiverUnconfirmed);
