@@ -113,9 +113,17 @@ internal sealed partial class FlyoutWindow
         {
             Check(menu.Visible && !hoverWindow.IsVisible && menu.Items[0].Text == "打开主面板",
                 "The tray icon opens its menu directly and dismisses the battery hover card");
+            Check(menu.Items[0].Image is System.Drawing.Bitmap icon
+                && Enumerable.Range(0, icon.Width).Any(x => Enumerable.Range(0, icon.Height).Any(y => icon.GetPixel(x, y).A > 0))
+                && (System.Windows.Forms.SystemInformation.HighContrast
+                    || menu.Region is { } region && !region.IsVisible(0, 0) && region.IsVisible(menu.Width / 2, 0)),
+                "The popup clips its own corners and draws the original command icons");
             var devices = (System.Windows.Forms.ToolStripMenuItem)menu.Items[2];
             devices.ShowDropDown();
             Check(devices.DropDown.Visible && devices.DropDownItems.Count > 1, "Tray device submenu lists the current devices");
+            Check(System.Windows.Forms.SystemInformation.HighContrast
+                || devices.DropDown.Region is { } submenuRegion && !submenuRegion.IsVisible(0, 0),
+                "The device submenu also has clipped corners");
         }
         finally { menu.Close(); }
         Check(!menu.Visible, "Tray menu dismisses without leaving a window behind");
