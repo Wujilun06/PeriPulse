@@ -27,10 +27,13 @@ internal sealed class TrayMenuWindow : Window
             presenter.IsMinimizable = false;
             presenter.IsAlwaysOnTop = true;
         }
+        // Windows can enlarge the 1 px anchor to its minimum window size.
+        // The flyout has its own window, so the anchor needs no visible surface.
+        NativeWindow.ClipMenuHost(hwnd);
     }
     public async void ShowMenu()
     {
-        if (IsOpen) { menu?.Hide(); return; }
+        if (IsOpen) { HideMenu(); return; }
         IsOpen = true;
         root.RequestedTheme = controller.Preferences.Theme switch { "Dark" => ElementTheme.Dark, "Light" => ElementTheme.Light, _ => ElementTheme.Default };
         var point = NativeWindow.CursorPosition();
@@ -38,7 +41,7 @@ internal sealed class TrayMenuWindow : Window
         AppWindow.Show();
         Activate();
         NativeWindow.Show(hwnd);
-        menu = new MenuFlyout { ShouldConstrainToRootBounds = false };
+        var flyout = menu = new MenuFlyout { ShouldConstrainToRootBounds = false };
         menu.Items.Add(Item("打开主面板", "\uE8A7", controller.ShowDashboard));
         menu.Items.Add(Item("刷新电量", "\uE72C", controller.Refresh));
         var devices = new MenuFlyoutSubItem { Text = "显示的设备", Icon = new FontIcon { Glyph = "\uE772" } };
@@ -86,20 +89,45 @@ internal sealed class TrayMenuWindow : Window
         menu.Items.Add(Item("检查更新…", "\uE895", controller.CheckForUpdates));
         menu.Items.Add(new MenuFlyoutSeparator());
         menu.Items.Add(Item("退出", "\uE7E8", controller.Quit));
-        menu.Closed += (_, _) => { IsOpen = false; AppWindow.Hide(); };
+        flyout.Closed += (_, _) => CloseHost(flyout);
         try
         {
             await Task.Delay(50);
-            menu.ShowAt(root, new FlyoutShowOptions { Position = new Windows.Foundation.Point(0, 0), Placement = FlyoutPlacementMode.TopEdgeAlignedRight });
+            if (ReferenceEquals(menu, flyout))
+                flyout.ShowAt(root, new FlyoutShowOptions { Position = new Windows.Foundation.Point(0, 0), Placement = FlyoutPlacementMode.TopEdgeAlignedRight });
         }
         catch (Exception ex)
         {
-            IsOpen = false;
-            AppWindow.Hide();
+            CloseHost(flyout);
             DebugService.Log("menu", "show-failed", new { Type = ex.GetType().Name, ex.HResult });
         }
     }
-    public void HideMenu() => menu?.Hide();
+    public void HideMenu()
+    {
+        if (menu is not { } flyout) return;
+        flyout.Hide();
+        CloseHost(flyout);
+    }
+    private void CloseHost(MenuFlyout flyout)
+    {
+        if (!ReferenceEquals(menu, flyout)) return;
+        menu = null;
+        IsOpen = false;
+        NativeWindow.Hide(hwnd);
+    }
+    internal async Task<bool> CheckPresentationAsync()
+    {
+        bool opened;
+        ShowMenu();
+        try
+        {
+            await Task.Delay(300);
+            opened = IsOpen && NativeWindow.IsVisible(hwnd) && NativeWindow.HasEmptyRegion(hwnd)
+                && menu?.Items[0] is FrameworkElement { ActualHeight: > 0 };
+        }
+        finally { HideMenu(); }
+        return opened && !IsOpen && !NativeWindow.IsVisible(hwnd);
+    }
     private static MenuFlyoutItem Item(string text, string glyph, Action action)
     {
         var item = new MenuFlyoutItem { Text = text, Icon = new FontIcon { Glyph = glyph } };

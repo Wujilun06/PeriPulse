@@ -45,7 +45,7 @@ internal sealed partial class FlyoutWindow
         finally { preferences.Theme = theme; }
     }
 
-    internal async Task RunDashboardChecksAsync(HoverWindow hoverWindow)
+    internal async Task RunDashboardChecksAsync(HoverWindow hoverWindow, TrayMenuWindow menuWindow)
     {
         int count = 0;
         var failures = new List<string>();
@@ -106,6 +106,7 @@ internal sealed partial class FlyoutWindow
         Check(scroll.ScrollableWidth < 1 && cards.ItemsPanelRoot is ItemsWrapGrid { ItemWidth: > 0 },
             "Compact main window reflows cards without horizontal scrolling");
         Check(await hoverWindow.CheckLayoutAsync(), "Tray hover aligns current readings and excludes offline, cached and missing readings");
+        Check(await menuWindow.CheckPresentationAsync(), "Tray context menu renders with a fully clipped host window");
         File.WriteAllText(Path.Combine(AppContext.BaseDirectory, "dashboard-self-test.json"),
             System.Text.Json.JsonSerializer.Serialize(new { Passed = failures.Count == 0, Checks = count, Failures = failures }));
         if (failures.Count > 0) Environment.ExitCode = 1;
