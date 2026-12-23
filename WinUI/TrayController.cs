@@ -46,6 +46,7 @@ internal sealed class TrayController : IDisposable
     private readonly DispatcherQueueTimer hoverTracking;
     private (int X, int Y) hoverOrigin;
     private bool quitting;
+    internal bool IsQuitting => quitting;
     private bool sessionLocked;
     private readonly bool preview;
     public bool IsPreview => preview;
@@ -58,7 +59,7 @@ internal sealed class TrayController : IDisposable
         window = new FlyoutWindow(this);
         DebugService.Log("startup", "flyout-ready");
         hoverWindow = new HoverWindow();
-        trayMenu = new TrayMenu(this, HideHover, action => dispatcher.TryEnqueue(() => { if (!quitting) action(); }));
+        trayMenu = new TrayMenu(this);
         notifications = new(() => dispatcher.TryEnqueue(() =>
         {
             if (!quitting) ShowDashboard();
@@ -78,7 +79,6 @@ internal sealed class TrayController : IDisposable
             var cursor = NativeWindow.CursorPosition();
             if (Math.Abs(cursor.X - hoverOrigin.X) > 22 || Math.Abs(cursor.Y - hoverOrigin.Y) > 22 || trayMenu.Visible || window.IsFlyoutVisible) HideHover();
         };
-        manager.ContextMenuStrip = trayMenu;
         trayIconSize = NativeWindow.TrayIconSize();
         taskbarLight = TrayIcon.IsTaskbarLight();
         manager.Icon = Preferences.EffectiveTrayIconStyle switch
@@ -90,15 +90,13 @@ internal sealed class TrayController : IDisposable
         manager.Text = "";
         manager.Visible = Preferences.EnableTrayIcon;
         DebugService.Log("startup", "tray-ready");
-        manager.MouseClick += (_, e) =>
+        manager.MouseClick += (_, e) => dispatcher.TryEnqueue(() =>
         {
-            if (e.Button != Forms.MouseButtons.Right)
-                dispatcher.TryEnqueue(() =>
-                {
-                    HideHover();
-                    window.ToggleFlyout();
-                });
-        };
+            if (quitting) return;
+            HideHover();
+            if (e.Button == Forms.MouseButtons.Right) trayMenu.ShowMenu();
+            else window.ToggleFlyout();
+        });
         manager.MouseMove += (_, _) => dispatcher.TryEnqueue(ArmHover);
         if (!preview)
         {
@@ -654,7 +652,7 @@ internal sealed class TrayController : IDisposable
         await window.RunInteractionChecksAsync();
         window.DismissFlyout();
         dashboard ??= new FlyoutWindow(this, dashboard: true);
-        await dashboard.RunDashboardChecksAsync(hoverWindow, manager);
+        await dashboard.RunDashboardChecksAsync(hoverWindow, trayMenu);
     }
     public void Dispose()
     {
@@ -674,7 +672,7 @@ internal sealed class TrayController : IDisposable
         showEvent?.Dispose();
         notifications.Dispose();
         var managerImage = manager.Icon; manager.Dispose(); managerImage?.Dispose();
-        trayMenu.Dispose();
+        trayMenu.Close();
         window.AllowClose = true;
         window.Close();
         if (dashboard is not null)

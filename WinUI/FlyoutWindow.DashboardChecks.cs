@@ -45,7 +45,7 @@ internal sealed partial class FlyoutWindow
         finally { preferences.Theme = theme; }
     }
 
-    internal async Task RunDashboardChecksAsync(HoverWindow hoverWindow, System.Windows.Forms.NotifyIcon trayIcon)
+    internal async Task RunDashboardChecksAsync(HoverWindow hoverWindow, TrayMenu menu)
     {
         int count = 0;
         var failures = new List<string>();
@@ -106,27 +106,51 @@ internal sealed partial class FlyoutWindow
         Check(scroll.ScrollableWidth < 1 && cards.ItemsPanelRoot is ItemsWrapGrid { ItemWidth: > 0 },
             "Compact main window reflows cards without horizontal scrolling");
         Check(await hoverWindow.CheckLayoutAsync(), "Tray hover aligns current readings and excludes offline, cached and missing readings");
-        var menu = trayIcon.ContextMenuStrip!;
-        hoverWindow.ShowValues(controller.TrayDevices, controller.Preferences, scanFailed: false);
-        menu.Show(System.Windows.Forms.Cursor.Position);
+        string originalTheme = controller.Preferences.Theme;
         try
         {
-            Check(menu.Visible && !hoverWindow.IsVisible && menu.Items[0].Text == "打开主面板",
-                "The tray icon opens its menu directly and dismisses the battery hover card");
-            Check(menu.Items[0].Image is System.Drawing.Bitmap icon
-                && Enumerable.Range(0, icon.Width).Any(x => Enumerable.Range(0, icon.Height).Any(y => icon.GetPixel(x, y).A > 0))
-                && (System.Windows.Forms.SystemInformation.HighContrast
-                    || menu.Region is { } region && !region.IsVisible(0, 0) && region.IsVisible(menu.Width / 2, 0)),
-                "The popup clips its own corners and draws the original command icons");
-            var devices = (System.Windows.Forms.ToolStripMenuItem)menu.Items[2];
-            devices.ShowDropDown();
-            Check(devices.DropDown.Visible && devices.DropDownItems.Count > 1, "Tray device submenu lists the current devices");
-            Check(System.Windows.Forms.SystemInformation.HighContrast
-                || devices.DropDown.Region is { } submenuRegion && !submenuRegion.IsVisible(0, 0),
-                "The device submenu also has clipped corners");
+            foreach (var theme in new[] { ElementTheme.Dark, ElementTheme.Light })
+            {
+                controller.Preferences.Theme = theme.ToString();
+                menu.ShowMenu();
+                await Task.Delay(250);
+                var menuSurface = (ScrollViewer)menu.Content;
+                var panel = (StackPanel)menuSurface.Content;
+                var buttons = panel.Children.OfType<Button>().ToArray();
+                var icons = buttons.Select(button => (FontIcon)((Grid)button.Content).Children[0]).ToArray();
+                await SaveViewAsync(menuSurface, $"winui-tray-{theme}.png");
+                double CenterY(FrameworkElement element) => element.TransformToVisual(panel)
+                    .TransformPoint(new Windows.Foundation.Point(0, element.ActualHeight / 2)).Y;
+                Check(buttons.All(button =>
+                {
+                    var grid = (Grid)button.Content;
+                    var icon = (FontIcon)grid.Children[0];
+                    var text = (TextBlock)grid.Children[1];
+                    return Math.Abs(CenterY(icon) - CenterY(text)) <= 1
+                        && icon.Foreground is SolidColorBrush glyphBrush && text.Foreground is SolidColorBrush labelBrush
+                        && glyphBrush.Color.Equals(labelBrush.Color);
+                }), $"Menu icons match the label baseline and foreground in {theme} mode");
+                Check(menu.Visible && menuSurface.ActualTheme == theme && buttons.Length == 13 && icons[0].Glyph == "\uE8A7",
+                    $"WinUI tray menu opens directly in {theme} mode");
+                Check(icons.All(icon => icon.ActualHeight > 0 && icon.ActualTheme == theme)
+                    && icons.Select(icon => icon.TransformToVisual(panel).TransformPoint(new Windows.Foundation.Point()).X)
+                        .All(x => Math.Abs(x - icons[0].TransformToVisual(panel).TransformPoint(new Windows.Foundation.Point()).X) < 1),
+                    $"Tray icons share an aligned column in {theme} mode");
+                var deviceAction = FrameworkElementAutomationPeer.CreatePeerForElement(buttons[2])
+                    ?.GetPattern(PatternInterface.Invoke) as IInvokeProvider;
+                deviceAction?.Invoke();
+                await Task.Delay(300);
+                Check(VisualTreeHelper.GetOpenPopupsForXamlRoot(menuSurface.XamlRoot).Any(p => p.IsOpen),
+                    $"The device submenu opens in {theme} mode");
+                menu.Dismiss();
+                Check(!menu.Visible, "Tray menu closes completely");
+            }
         }
-        finally { menu.Close(); }
-        Check(!menu.Visible, "Tray menu dismisses without leaving a window behind");
+        finally
+        {
+            controller.Preferences.Theme = originalTheme;
+            menu.Dismiss();
+        }
         File.WriteAllText(Path.Combine(AppContext.BaseDirectory, "dashboard-self-test.json"),
             System.Text.Json.JsonSerializer.Serialize(new { Passed = failures.Count == 0, Checks = count, Failures = failures }));
         if (failures.Count > 0) Environment.ExitCode = 1;
