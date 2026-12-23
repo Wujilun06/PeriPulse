@@ -38,27 +38,8 @@ internal static class NativeWindow
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern IntPtr FindWindowW(string className, string? windowName);
     [DllImport("user32.dll")] private static extern int GetSystemMetricsForDpi(int index, uint dpi);
     [DllImport("user32.dll")] private static extern bool ShowWindow(IntPtr hwnd, int command);
-    [DllImport("gdi32.dll")] private static extern IntPtr CreateRectRgn(int left, int top, int right, int bottom);
-    [DllImport("gdi32.dll")] private static extern bool DeleteObject(IntPtr handle);
-    [DllImport("user32.dll")] private static extern int SetWindowRgn(IntPtr hwnd, IntPtr region, bool redraw);
-    [DllImport("user32.dll")] private static extern int GetWindowRgn(IntPtr hwnd, IntPtr region);
     [DllImport("user32.dll", EntryPoint = "IsWindowVisible")] private static extern bool IsWindowVisibleNative(IntPtr hwnd);
     public static bool IsVisible(IntPtr hwnd) => IsWindowVisibleNative(hwnd);
-    public static void ClipMenuHost(IntPtr hwnd)
-    {
-        var emptyRegion = CreateRectRgn(0, 0, 0, 0);
-        if (emptyRegion == IntPtr.Zero) throw new InvalidOperationException("无法创建托盘菜单宿主的裁剪区域");
-        if (SetWindowRgn(hwnd, emptyRegion, false) != 0) return; // Windows owns the region after success.
-        DeleteObject(emptyRegion);
-        throw new InvalidOperationException("无法裁剪托盘菜单宿主");
-    }
-    internal static bool HasEmptyRegion(IntPtr hwnd)
-    {
-        var region = CreateRectRgn(0, 0, 0, 0);
-        if (region == IntPtr.Zero) return false;
-        try { return GetWindowRgn(hwnd, region) == 1; } // NULLREGION
-        finally { DeleteObject(region); }
-    }
     [DllImport("user32.dll")] private static extern bool SetForegroundWindow(IntPtr hwnd);
     [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint process);

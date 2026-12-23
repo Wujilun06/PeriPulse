@@ -40,7 +40,7 @@ internal sealed class TrayController : IDisposable
     private readonly RegisteredWaitHandle? showWait;
     private readonly FlyoutWindow window;
     private FlyoutWindow? dashboard;
-    private readonly TrayMenuWindow menuWindow;
+    private readonly TrayMenu trayMenu;
     private readonly HoverWindow hoverWindow;
     private readonly DispatcherQueueTimer hoverDelay;
     private readonly DispatcherQueueTimer hoverTracking;
@@ -57,9 +57,8 @@ internal sealed class TrayController : IDisposable
         DebugService.Enabled = Preferences.DebugMode;
         window = new FlyoutWindow(this);
         DebugService.Log("startup", "flyout-ready");
-        menuWindow = new TrayMenuWindow(this);
-        DebugService.Log("startup", "menu-ready");
         hoverWindow = new HoverWindow();
+        trayMenu = new TrayMenu(this, HideHover, action => dispatcher.TryEnqueue(() => { if (!quitting) action(); }));
         notifications = new(() => dispatcher.TryEnqueue(() =>
         {
             if (!quitting) ShowDashboard();
@@ -70,15 +69,16 @@ internal sealed class TrayController : IDisposable
         hoverDelay.IsRepeating = false;
         hoverDelay.Tick += (_, _) =>
         {
-            if (!menuWindow.IsOpen && !window.IsFlyoutVisible) hoverWindow.ShowValues(TrayDevices, Preferences, ScanFailed);
+            if (!trayMenu.Visible && !window.IsFlyoutVisible) hoverWindow.ShowValues(TrayDevices, Preferences, ScanFailed);
         };
         hoverTracking = dispatcher.CreateTimer();
         hoverTracking.Interval = TimeSpan.FromMilliseconds(100);
         hoverTracking.Tick += (_, _) =>
         {
             var cursor = NativeWindow.CursorPosition();
-            if (Math.Abs(cursor.X - hoverOrigin.X) > 22 || Math.Abs(cursor.Y - hoverOrigin.Y) > 22 || menuWindow.IsOpen || window.IsFlyoutVisible) HideHover();
+            if (Math.Abs(cursor.X - hoverOrigin.X) > 22 || Math.Abs(cursor.Y - hoverOrigin.Y) > 22 || trayMenu.Visible || window.IsFlyoutVisible) HideHover();
         };
+        manager.ContextMenuStrip = trayMenu;
         trayIconSize = NativeWindow.TrayIconSize();
         taskbarLight = TrayIcon.IsTaskbarLight();
         manager.Icon = Preferences.EffectiveTrayIconStyle switch
@@ -90,12 +90,15 @@ internal sealed class TrayController : IDisposable
         manager.Text = "";
         manager.Visible = Preferences.EnableTrayIcon;
         DebugService.Log("startup", "tray-ready");
-        manager.MouseClick += (_, e) => dispatcher.TryEnqueue(() =>
+        manager.MouseClick += (_, e) =>
         {
-            HideHover();
-            if (e.Button == Forms.MouseButtons.Right) menuWindow.ShowMenu();
-            else window.ToggleFlyout();
-        });
+            if (e.Button != Forms.MouseButtons.Right)
+                dispatcher.TryEnqueue(() =>
+                {
+                    HideHover();
+                    window.ToggleFlyout();
+                });
+        };
         manager.MouseMove += (_, _) => dispatcher.TryEnqueue(ArmHover);
         if (!preview)
         {
@@ -226,7 +229,7 @@ internal sealed class TrayController : IDisposable
     public List<BatteryJournalDevice> JournalDevices => journal.Read(DateTimeOffset.Now);
     private void ArmHover()
     {
-        if (!Preferences.ShowTrayHover || menuWindow.IsOpen || window.IsFlyoutVisible) return;
+        if (!Preferences.ShowTrayHover || trayMenu.Visible || window.IsFlyoutVisible) return;
         if (!Updated.HasValue || (DateTimeOffset.Now - Updated.Value).TotalSeconds > 10) Refresh();
         if (manager.Text.Length > 0) return;
         var cursor = NativeWindow.CursorPosition();
@@ -651,7 +654,7 @@ internal sealed class TrayController : IDisposable
         await window.RunInteractionChecksAsync();
         window.DismissFlyout();
         dashboard ??= new FlyoutWindow(this, dashboard: true);
-        await dashboard.RunDashboardChecksAsync(hoverWindow, menuWindow);
+        await dashboard.RunDashboardChecksAsync(hoverWindow, manager);
     }
     public void Dispose()
     {
@@ -671,6 +674,7 @@ internal sealed class TrayController : IDisposable
         showEvent?.Dispose();
         notifications.Dispose();
         var managerImage = manager.Icon; manager.Dispose(); managerImage?.Dispose();
+        trayMenu.Dispose();
         window.AllowClose = true;
         window.Close();
         if (dashboard is not null)
@@ -678,7 +682,6 @@ internal sealed class TrayController : IDisposable
             dashboard.AllowClose = true;
             dashboard.Close();
         }
-        menuWindow.HideMenu(); menuWindow.Close();
         hoverWindow.Close();
         lifetime.Dispose();
     }

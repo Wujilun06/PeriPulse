@@ -45,7 +45,7 @@ internal sealed partial class FlyoutWindow
         finally { preferences.Theme = theme; }
     }
 
-    internal async Task RunDashboardChecksAsync(HoverWindow hoverWindow, TrayMenuWindow menuWindow)
+    internal async Task RunDashboardChecksAsync(HoverWindow hoverWindow, System.Windows.Forms.NotifyIcon trayIcon)
     {
         int count = 0;
         var failures = new List<string>();
@@ -106,7 +106,19 @@ internal sealed partial class FlyoutWindow
         Check(scroll.ScrollableWidth < 1 && cards.ItemsPanelRoot is ItemsWrapGrid { ItemWidth: > 0 },
             "Compact main window reflows cards without horizontal scrolling");
         Check(await hoverWindow.CheckLayoutAsync(), "Tray hover aligns current readings and excludes offline, cached and missing readings");
-        Check(await menuWindow.CheckPresentationAsync(), "Tray context menu renders with a fully clipped host window");
+        var menu = trayIcon.ContextMenuStrip!;
+        hoverWindow.ShowValues(controller.TrayDevices, controller.Preferences, scanFailed: false);
+        menu.Show(System.Windows.Forms.Cursor.Position);
+        try
+        {
+            Check(menu.Visible && !hoverWindow.IsVisible && menu.Items[0].Text == "打开主面板",
+                "The tray icon opens its menu directly and dismisses the battery hover card");
+            var devices = (System.Windows.Forms.ToolStripMenuItem)menu.Items[2];
+            devices.ShowDropDown();
+            Check(devices.DropDown.Visible && devices.DropDownItems.Count > 1, "Tray device submenu lists the current devices");
+        }
+        finally { menu.Close(); }
+        Check(!menu.Visible, "Tray menu dismisses without leaving a window behind");
         File.WriteAllText(Path.Combine(AppContext.BaseDirectory, "dashboard-self-test.json"),
             System.Text.Json.JsonSerializer.Serialize(new { Passed = failures.Count == 0, Checks = count, Failures = failures }));
         if (failures.Count > 0) Environment.ExitCode = 1;
