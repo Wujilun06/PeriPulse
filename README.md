@@ -326,6 +326,6 @@ ATK V75X、NZXT Lift Elite Wireless 和新增登记的迈从有线型号已按�
 
 ## 许可证
 
-PeriRing 作者及贡献者的程序和沿用的上游文档遵循 [GNU General Public License v3.0](LICENSE)，程序整体继续适用该许可。协议来源及其他许可见[第三方声明](THIRD-PARTY-NOTICES.md)。
+PeriPulse 基于 [环电 PeriRing](https://github.com/echoinzephyr/PeriRing) 开发。项目程序和本文档统一采用 [GNU General Public License v3.0（GPL-3.0）](LICENSE)。
 
-本页「如何选择分支」一节的新增原创说明文字另以 [MIT 许可证](docs/LICENSE-MIT.md) 授权，© 2026 Wujilun06。该授权仅涵盖这一节的原创文字，不涉及程序、上游文档、截图或图标。
+上游作者及贡献者保留各自的版权。Wujilun06 于 2026-12-25 修订了分支说明和许可说明。第三方组件和引用材料沿用各自的许可与署名，详见[第三方声明](THIRD-PARTY-NOTICES.md)。
