@@ -1,31 +1,61 @@
-# 环电 · PeriRing
+<div align="center">
 
-<img src="Assets/periring.png" width="96" alt="环电 PeriRing 图标">
+<img src="Assets/periring.png" alt="主分支沿用的环电 PeriRing 图标" width="96" />
 
-[![Build](https://img.shields.io/github/actions/workflow/status/echoinzephyr/PeriRing/ci.yml?branch=main&logo=github&label=build)](https://github.com/echoinzephyr/PeriRing/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/release/echoinzephyr/PeriRing?label=release&color=248A71)](https://github.com/echoinzephyr/PeriRing/releases/latest)
-[![Downloads](https://img.shields.io/github/downloads/echoinzephyr/PeriRing/total?label=downloads&color=38A991)](https://github.com/echoinzephyr/PeriRing/releases)
-![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-0078D6)
-![Tech](https://img.shields.io/badge/.NET%2010-WinUI%203-512BD4?logo=dotnet)
-[![License](https://img.shields.io/github/license/echoinzephyr/PeriRing?label=license&color=007EC6)](LICENSE)
+# PeriPulse
 
-**用一圈，掌握外设电量。**
+在 Windows 托盘中查看鼠标、键盘、耳机和手柄的电量，跟踪七天变化并设置低电量提醒。
 
-环电是一款 Windows 托盘外设电量工具，使用 WinUI 3 与 Fluent 界面。把多个外设的电量汇总在一个分段圆环里，悬停看数值，点击展开设备，右键完成常用操作。
+<p>
+  <a href="https://github.com/Wujilun06/PeriPulse/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/Wujilun06/PeriPulse/ci.yml?branch=main&label=CI" alt="主分支构建与自检" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/Wujilun06/PeriPulse" alt="软件许可证 GPL-3.0" /></a>
+</p>
 
-[下载最新版本](https://github.com/echoinzephyr/PeriRing/releases/latest) · [设备支持列表](SUPPORTED-DEVICES.md) · [更新记录](CHANGELOG.md) · [反馈问题](https://github.com/echoinzephyr/PeriRing/issues)
+<p>
+  <a href="#背景">背景</a> ·
+  <a href="#安装">安装</a> ·
+  <a href="#使用">使用</a> ·
+  <a href="#支持范围与实测情况">支持范围与实测情况</a> ·
+  <a href="#开发与验证">开发与验证</a>
+</p>
 
-## 界面预览
+<img src="docs/images/devices.png" alt="托盘浮层中的连接方式、设备电量和手动刷新按钮" width="320" />
+<img src="docs/images/device-detail.png" alt="设备详情里的七日电量趋势与充电记录" width="320" />
 
-截图来自当前源码渲染的 WinUI 界面，使用示例设备和电量记录。设备的实测结果见 [支持范围](#支持范围与实测情况)。
+</div>
 
-<table>
-  <tr><th>设备浮层</th><th>设备详情与电量历史</th></tr>
-  <tr>
-    <td valign="top"><img src="docs/images/devices.png" width="340" alt="设备浮层：连接方式、电量、显示开关与手动刷新"></td>
-    <td valign="top"><img src="docs/images/device-detail.png" width="340" alt="设备详情：连接方式、别名、最近 7 天电量趋势及充电记录"></td>
-  </tr>
-</table>
+## 目录
+
+- [安全](#安全)
+- [背景](#背景)
+- [安装](#安装)
+- [使用](#使用)
+- [设置](#设置)
+- [支持范围与实测情况](#支持范围与实测情况)
+- [更新版本](#更新版本)
+- [诊断与日志](#诊断与日志)
+- [常见问题](#常见问题)
+- [开发与验证](#开发与验证)
+- [致谢](#致谢)
+- [贡献](#贡献)
+- [许可证](#许可证)
+
+## 安全
+
+设备读数、诊断和设置保存在本机。版本检查仅请求 GitHub 公开发布接口，不携带设备信息。程序仅进行状态读取，不修改 DPI、灯效、按键或手柄模式；索尼蓝牙适配监听已有报告，不主动切换增强模式。
+
+无需 private_config.json。诊断文件可能包含设备名称和硬件标识，公开反馈前请检查并脱敏。主分支的[更新服务](UpdateService.cs)指向上游 PeriRing。需要保留本地构建时，请先在设置中关闭自动更新，并为不同分支使用独立的输出目录。
+
+## 背景
+
+### 如何选择分支
+
+| 想体验的功能 | 选择 | 启动后的界面 |
+| --- | --- | --- |
+| 托盘电量环、设备浮层和历史记录 | [main](https://github.com/Wujilun06/PeriPulse/tree/main) | 沿用环电 PeriRing 的托盘交互。本文命令、截图和兼容性记录均以该分支为准。 |
+| Windows 11 外设中心、按状态筛选和历史视图 | [feature/peripheral-center-ui](https://github.com/Wujilun06/PeriPulse/tree/feature/peripheral-center-ui) | 查看[开发版界面与验收记录](https://github.com/Wujilun06/PeriPulse/blob/feature/peripheral-center-ui/docs/P1-UI.md)，按该分支的说明构建。 |
+
+主分支保留了 [echoinzephyr/PeriRing](https://github.com/echoinzephyr/PeriRing) 的程序名称和资源。页面顶部展示的是示例设备，具体型号请先查[设备支持列表](SUPPORTED-DEVICES.md)。版本演进见[上游更新记录](CHANGELOG.md)。
 
 <details>
   <summary>展开查看设备排序、低电量提醒、更新和诊断</summary>
@@ -45,13 +75,9 @@
   </table>
 </details>
 
-## 下载与运行
+## 安装
 
-1. 从 [Releases](https://github.com/echoinzephyr/PeriRing/releases/latest) 下载 `PeriRing-v版本号-win-x64.zip`。
-2. 完整解压到一个可写目录，运行其中的 `BatteryDisplay.exe`。程序启动后驻留托盘。
-3. 若任务栏没有显示图标，打开通知区域的 **^**，将环电拖到常驻区域。
-
-**请保留整个解压目录。** 程序依赖旁边的 DLL、`resources.pri`、`App.xbf` 和图标文件，不能只复制 EXE。
+### 依赖
 
 | 运行环境 | 要求 |
 |---|---|
@@ -59,9 +85,31 @@
 | .NET | [.NET 10 Desktop Runtime，x64](https://dotnet.microsoft.com/download/dotnet/10.0) |
 | WinUI 运行环境 | [Windows App Runtime 2.6，x64](https://learn.microsoft.com/windows/apps/windows-app-sdk/downloads) |
 
-当前下载包依赖已安装的运行环境。发布页面同时提供 SHA256 校验文件。
+从源码构建还需 Git、.NET 10 SDK，以及带有 MSBuild 和 Windows 应用开发组件的 Visual Studio。
 
-## 日常操作
+### 从源码构建
+
+在 Windows PowerShell 中运行以下命令，脚本会在仓库内创建临时文件并输出到 `dist-winui`。
+
+```powershell
+git clone --branch main https://github.com/Wujilun06/PeriPulse.git
+cd PeriPulse
+.\build.ps1
+```
+
+### 使用上游发布包
+
+如需免编译体验原版，可从 [PeriRing Releases](https://github.com/echoinzephyr/PeriRing/releases) 选择对应版本，按发布页的 SHA256 核对 Windows x64 压缩包。这些包由上游发布，不包含 PeriPulse 开发分支的改动。
+
+完整解压至可写目录，运行 `BatteryDisplay.exe`。请一起保留 DLL、`resources.pri`、`App.xbf` 和图标文件。
+
+## 使用
+
+在源码目录中启动刚构建的程序。找不到托盘图标时，展开任务栏隐藏图标区域，将环电拖至常驻区域。
+
+```powershell
+.\dist-winui\BatteryDisplay.exe --show
+```
 
 | 操作 | 功能 |
 |---|---|
@@ -77,6 +125,18 @@
 关闭浮层后程序仍在托盘运行。通过右键菜单或浮层右下角的退出按钮结束程序。重复启动会唤出已经运行的实例。
 
 浮层开合和子页切换使用 Fluent 淡入淡出与轻快渐显，页面切换时窗口保持原有位置和尺寸。动画遵循 Windows 的“动画效果”设置。USB 外设插拔后会自动防抖刷新；系统锁屏期间暂停后台轮询，解锁后立即重新读取。
+
+### 命令行
+
+| 参数 | 功能 |
+|---|---|
+| `--show` | 启动时展开设备浮层 |
+| `--diagnose` | 读取实际设备与 HID 接口，写入本地 `diagnostics.json` 后退出 |
+| `--self-test` | 运行协议、图标、DPI 尺寸、排序和更新检查，生成 `self-test.json` |
+| `--ui-self-test` | 使用示例设备验证原生开关、下拉框、快速开合与页面切换，生成 `ui-self-test.json`；建议在独立输出目录中运行 |
+| `--check-update` | 查询版本并生成本地 `update-check.json`，不启动界面 |
+| `--capture-ui` | 读取真实设备，生成 WinUI 页面截图后退出 |
+| `--ui-preview --capture-ui` | 用示例设备生成界面截图，不将示例值用于真实设备读取 |
 
 ### 托盘图标怎样表示电量
 
@@ -146,7 +206,7 @@
 | 手柄 | 有效的 Windows 电池报告、XInput 电池档位，以及索尼手柄报告 |
 | 飞智 | 新版 `SpaceStationService` 提供的电量档位；旧版空间站 3 暂不支持 |
 
-目前已在真实硬件上验证：
+以下为上游记录的实机验证结果。
 
 - **MCHOSE AX5 V2**：已实测 2.4G 电量读取。当前源码也支持 USB 有线电量和充电状态，实测原始 82% 按官方分档显示为 80%。
 - **MCHOSE A7 Ultra(RE)**：2.4G 接收器已返回有效电量；与 AX5 V2 同时连接时能分别读取。
@@ -154,7 +214,7 @@
 - **MCHOSE G87 键盘**：`41E4:2001` 接收器的 Feature `0x06` 报告已获用户实机验证，只读接口，不下发配置命令。[验证记录](docs/ATK-NORDIC-MCHOSE-G87-VALIDATION.md)
 - **ATK / VXE Nordic 接收器**：`373B:1216` 的 Output `0x08` 电量查询已获用户实机验证，休眠后首帧丢失可重试。[验证记录](docs/ATK-NORDIC-MCHOSE-G87-VALIDATION.md)
 - **Valkyrie 75 / VK75**：用户已确认通过 2.4G 接收器正常显示电量；USB 有线型号识别已验证，有线连接尚未取得电量。
-- 本机 Windows 蓝牙电量读取；标准 BLE 直读和其他多品牌适配仍有待对应硬件验证。
+- 上游测试环境的 Windows 蓝牙电量读取；标准 BLE 直读和其他多品牌适配仍有待对应硬件验证。
 
 ATK V75X、NZXT Lift Elite Wireless 和新增登记的迈从有线型号已按公开协议接入。逐型号的实测状态见 [设备支持列表](SUPPORTED-DEVICES.md)。已登记的 CompX 和雷蛇有线型号，读取成功后会标明 USB。
 
@@ -168,11 +228,11 @@ ATK V75X、NZXT Lift Elite Wireless 和新增登记的迈从有线型号已按�
 
 默认开启全自动更新：启动后约 15 秒检查一次，此后每 6 小时检查；发现新正式版后自动下载、校验 GitHub 附件 SHA256、安装并重新启动。更新页面显示下载进度并支持随时取消；关闭自动更新后，手动“检查更新”发现新版时将显示“立即更新”确认按钮，由用户决定是否下载安装。
 
-全自动更新自 v0.1.3 起提供。v0.1.2 及更早的已发布版本需先手动下载、替换一次，之后即可使用自动更新。
+全自动更新自 v0.1.3 起提供。v0.1.2 及更早的上游版本需先手动下载、替换一次，之后即可使用自动更新。
 
 替换前会备份被更新的文件，保留 `data` 中的设置、排序、别名和电量记录。若替换失败或新版未通过启动检查，会尝试恢复旧文件并启动旧版；自动更新失败回退后暂停自动重试 24 小时，避免循环。缺少校验信息、文件不完整或路径不合法时不会安装。手动升级仍可退出后解压覆盖，保留 `data` 文件夹。
 
-## 诊断与 Debug
+## 诊断与日志
 
 1. 点击托盘图标，进入齿轮设置，打开「支持与诊断 → 诊断与日志」。
 2. 开启“Debug 模式”，重现问题，必要时点击左下角刷新。
@@ -217,40 +277,19 @@ ATK V75X、NZXT Lift Elite Wireless 和新增登记的迈从有线型号已按�
 
 环电使用当前用户的 `HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Run` 启动项，只在该账号登录后运行。写入此位置不需要管理员权限；程序本身也以普通用户身份启动。
 
-### 如何反馈新设备？
-
-在 [Issues](https://github.com/echoinzephyr/PeriRing/issues) 中提供品牌、完整型号、连接方式、固件和官方驱动的电量表现。可运行 `--diagnose` 生成本地诊断文件；其中有设备名称与标识，分享前请移除个人信息。不确定协议时，程序不会向未登记设备试发任意厂商命令。
-
 ## 开发与验证
 
-需要 Windows x64、.NET 10 SDK，以及 Visual Studio 的 Windows 应用开发组件。项目使用 Windows App SDK / WinUI 3。
+运行核心自检，查看 `self-test.json` 的 `Passed` 字段。原生界面自检使用示例设备，建议在独立输出目录执行。
 
 ```powershell
-git clone https://github.com/echoinzephyr/PeriRing.git
-cd PeriRing
-.\build.ps1
-```
-
-输出位于 `dist-winui`。脚本会调用 Visual Studio MSBuild，并将构建临时文件放在项目目录。
-
-```powershell
-# 生成与项目版本一致的干净下载包和 SHA256 文件
+.\dist-winui\BatteryDisplay.exe --self-test
+.\dist-winui\BatteryDisplay.exe --ui-self-test
 .\tools\Package-Release.ps1
 ```
 
-发布脚本使用新的输出目录，检查运行必需的资源与许可证，排除个人设置、诊断和构建缓存。产物位于 `release`。
+发布脚本使用新的输出目录，检查运行必需的资源与许可证，排除个人设置、诊断和构建缓存。产物位于 `release`。 具体流程见[构建脚本](build.ps1)、[打包脚本](tools/Package-Release.ps1)和 [CI 工作流](.github/workflows/ci.yml)。
 
-| 参数 | 功能 |
-|---|---|
-| `--show` | 启动时展开设备浮层 |
-| `--diagnose` | 读取实际设备与 HID 接口，写入本地 `diagnostics.json` 后退出 |
-| `--self-test` | 运行协议、图标、DPI 尺寸、排序和更新检查，生成 `self-test.json` |
-| `--ui-self-test` | 使用示例设备验证原生开关、下拉框、快速开合与页面切换，生成 `ui-self-test.json`；建议在独立输出目录中运行 |
-| `--check-update` | 查询版本并生成本地 `update-check.json`，不启动界面 |
-| `--capture-ui` | 读取真实设备，生成 WinUI 页面截图后退出 |
-| `--ui-preview --capture-ui` | 用示例设备生成界面截图，不将示例值用于真实设备读取 |
-
-当前源码包含 335 项核心检查和 41 项原生界面检查。检查覆盖多品牌模拟 HID 会话、电量采样与耗电统计、多模关联、阈值和别名保存、页面返回、滚动恢复，以及刷新期间的动画播放。各设备的兼容性以真实硬件验证为准。
+检查覆盖多品牌模拟 HID 会话、电量采样与耗电统计、多模关联、阈值和别名保存、页面返回、滚动恢复，以及刷新期间的动画播放。各设备的兼容性以真实硬件验证为准。
 
 ### 项目结构
 
@@ -270,17 +309,23 @@ cd PeriRing
 
 `IBatteryProvider` 隔离不同读取渠道，`IHidBatteryAdapter` 隔离品牌协议；一个读取渠道失败时，其他渠道继续工作。新增协议应限制设备匹配范围，并验证响应与边界情况。
 
-## Contributors
+## 致谢
 
-感谢参与设备适配、问题反馈和验证的贡献者：
+感谢 [echoinzephyr/PeriRing](https://github.com/echoinzephyr/PeriRing) 的作者及贡献者。以下保留上游对设备适配和实机验证的署名。
 
 - ACupOfMercury 反馈 MCHOSE V9 Turbo+ 2.4G 耳机兼容性问题，并提交电量适配、协议测试与验证文档。[贡献者](https://github.com/ACupOfMercury) · [Issue #1](https://github.com/echoinzephyr/PeriRing/issues/1) · [PR #2](https://github.com/echoinzephyr/PeriRing/pull/2)
 - K3589 提交 ATK Nordic 接收器（`373B:1216`）与 MCHOSE G87 2.4G 键盘电量适配、模拟会话测试与实机验证记录。[贡献者](https://github.com/K3589) · [PR #3](https://github.com/echoinzephyr/PeriRing/pull/3)
 
-## 隐私与许可证
-
-设备读数、诊断和设置保存在本机。版本检查仅请求 GitHub 公开发布接口，不携带设备信息。程序仅进行状态读取，不修改 DPI、灯效、按键或手柄模式；索尼蓝牙适配监听已有报告，不主动切换增强模式。
-
-项目遵循 [GPL-3.0](LICENSE)。协议来源和第三方声明见 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)。
-
 参考：[Windows 设备属性](https://learn.microsoft.com/windows/apps/develop/devices-sensors/device-information-properties)、[Bluetooth GATT](https://learn.microsoft.com/windows/apps/develop/devices-sensors/gatt-client)、[Windows 手柄电池报告](https://learn.microsoft.com/uwp/api/windows.gaming.input.igamecontrollerbatteryinfo.trygetbatteryreport)、[XInput 电池接口](https://learn.microsoft.com/windows/win32/api/xinput/nf-xinput-xinputgetbatteryinformation)。
+
+## 贡献
+
+在 [PeriPulse Issues](https://github.com/Wujilun06/PeriPulse/issues) 反馈时，请注明分支，并提供品牌、完整型号、连接方式、固件和官方驱动的电量表现。可运行 `--diagnose` 生成本地诊断文件；其中有设备名称与标识，分享前请移除个人信息。不确定协议时，程序不会向未登记设备试发任意厂商命令。
+
+计划提交 PR 时请先讨论对应分支，提供模拟会话测试和实机验证范围。本仓库未单独公布 PR 接收规则。
+
+## 许可证
+
+PeriRing 作者及贡献者的程序和沿用的上游文档遵循 [GNU General Public License v3.0](LICENSE)，程序整体继续适用该许可。协议来源及其他许可见[第三方声明](THIRD-PARTY-NOTICES.md)。
+
+本页「如何选择分支」一节的新增原创说明文字另以 [MIT 许可证](docs/LICENSE-MIT.md) 授权，© 2026 Wujilun06。该授权仅涵盖这一节的原创文字，不涉及程序、上游文档、截图或图标。
